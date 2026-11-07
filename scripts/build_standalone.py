@@ -23,17 +23,57 @@ def js_tag(code: str) -> str:
     return "<script>\n" + code.replace("</script", "<\\/script") + "\n</script>"
 
 
+def local_with_videos(local: Path, width: int) -> str:
+    """pferd_local.js con los vídeos recomprimidos e incrustados en base64 (archivo único)."""
+    import base64
+    import json
+    import subprocess
+    import tempfile
+
+    code = local.read_text(encoding="utf-8")
+    prefix = "window.ROCA_PFERD_LOCAL = "
+    data = json.loads(code[len(prefix):].rstrip().rstrip(";"))
+    try:
+        import imageio_ffmpeg
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        ffmpeg = None
+    total = 0
+    for run, rel in list(data.get("videos", {}).items()):
+        src = WEB / rel
+        if not src.exists():
+            del data["videos"][run]
+            continue
+        if ffmpeg:
+            with tempfile.TemporaryDirectory() as td:
+                dst = Path(td) / "v.mp4"
+                subprocess.run([ffmpeg, "-loglevel", "error", "-y", "-i", str(src), "-vf", f"scale={width}:-2",
+                                "-c:v", "libx264", "-crf", "30", "-preset", "slow", "-pix_fmt", "yuv420p",
+                                "-movflags", "+faststart", "-an", str(dst)], check=True)
+                raw = dst.read_bytes()
+        else:
+            print("Aviso: sin imageio-ffmpeg, los vídeos se incrustan sin recomprimir")
+            raw = src.read_bytes()
+        total += len(raw)
+        data["videos"][run] = "data:video/mp4;base64," + base64.b64encode(raw).decode()
+    print(f"Vídeos incrustados: {len(data.get('videos', {}))} ({total / 1e6:.1f} MB)")
+    return prefix + json.dumps(data, separators=(",", ":")) + ";"
+
+
 def main():
     import argparse
 
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--incluir-local", action="store_true",
-                    help="incluye data/pferd_local.js (esqueletos de PFERD; sólo uso interno, no redistribuir)")
+                    help="incluye el visor 3D y los vídeos de PFERD (datos derivados: sólo uso interno, no redistribuir)")
+    ap.add_argument("--video-ancho", type=int, default=960, help="ancho de los vídeos incrustados (px)")
     a = ap.parse_args()
+    out = OUT.with_name("ROCA_completo.html") if a.incluir_local else OUT
     html = (WEB / "index.html").read_text(encoding="utf-8")
     local_tag = '<script src="data/pferd_local.js"></script>'
-    if a.incluir_local and (WEB / "data" / "pferd_local.js").exists():
-        html = html.replace(local_tag, js_tag((WEB / "data" / "pferd_local.js").read_text(encoding="utf-8")))
+    local = WEB / "data" / "pferd_local.js"
+    if a.incluir_local and local.exists():
+        html = html.replace(local_tag, js_tag(local_with_videos(local, a.video_ancho)))
     else:
         html = html.replace(local_tag, "")
 
@@ -59,9 +99,9 @@ def main():
             offline = False
             print(f"Aviso: no se pudo incrustar {url} ({exc}); el visor 3D necesitará conexión.")
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(html, encoding="utf-8")
-    print(f"{OUT} ({OUT.stat().st_size / 1e6:.1f} MB) · funciona sin conexión: {'sí' if offline else 'no'}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(html, encoding="utf-8")
+    print(f"{out} ({out.stat().st_size / 1e6:.1f} MB) · funciona sin conexión: {'sí' if offline else 'no'}")
 
 
 if __name__ == "__main__":

@@ -91,7 +91,7 @@ python scripts/pferd_report.py                               # métricas -> web/
 Pestaña **Datos reales (PFERD)** de la web: métricas (se suben a git) y, en la copia local, un visor
 con dos vistas a elegir: **esqueleto 3D** (reconstrucción frente a mocap, con reproducción) y **vídeo** de
 las 6 cámaras con el esqueleto proyectado. El visor y los vídeos contienen datos derivados de PFERD y no
-se suben a git ni se incluyen en `dist/ROCA.html`. Para enviar todo en un archivo (uso interno, ~12 MB, con
+se suben a git ni se incluyen en `dist/ROCA.html`. Para enviar todo en un archivo (uso interno, ~9 MB, con
 los vídeos recomprimidos e incrustados): `python scripts/build_standalone.py --incluir-local` → `dist/ROCA_completo.html`.
 
 Resultados actuales (caballo de test ID_1, 10 s al trote, 6 cámaras):

@@ -66,7 +66,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--incluir-local", action="store_true",
                     help="incluye el visor 3D y los vídeos de PFERD (datos derivados: sólo uso interno, no redistribuir)")
-    ap.add_argument("--video-ancho", type=int, default=960, help="ancho de los vídeos incrustados (px)")
+    ap.add_argument("--video-ancho", type=int, default=720, help="ancho de los vídeos incrustados (px)")
     a = ap.parse_args()
     out = OUT.with_name("ROCA_completo.html") if a.incluir_local else OUT
     html = (WEB / "index.html").read_text(encoding="utf-8")

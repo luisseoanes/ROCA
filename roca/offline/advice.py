@@ -7,7 +7,8 @@ from collections import defaultdict
 CATS = {
     "aires": {
         "title": "Mantener el aire y la regularidad",
-        "why": "Romper el aire es un error grave: la FEI limita la nota del ejercicio a 5 y la hoja lo valora en 'Aires, franqueza y regularidad'.",
+        "why": "Romper el aire es un error grave: por criterio de juicio FEI (Manual de jueces 2025, p. 25) la nota del "
+               "ejercicio no pasa de 5, y la hoja lo valora además en 'Aires, franqueza y regularidad'.",
         "drills": [
             "Círculos de 20 m al galope manteniendo la pierna interior en la cincha; si el caballo se apaga, agrandar el círculo antes de que rompa.",
             "Contar en voz baja el ritmo del galope (1-2-3) y mantenerlo igual en recta y en círculo.",
@@ -71,15 +72,28 @@ CATS = {
     },
     "penalizacion": {
         "title": "Evitar penalizaciones",
-        "why": "Cada caricia por delante de las riendas cuesta -5 puntos en la doma (Art. 19).",
+        "why": "Cada caricia por delante de las riendas y cada error de recorrido cuestan -5 puntos, y la tercera vez "
+               "descalifica; arrear con la voz o chasquidos, -2 (Art. 19, pág. 24-25).",
         "drills": [
-            "Acariciar sólo tras el saludo final; durante la prueba, premiar con la voz baja (sin chasquidos) o cediendo la mano.",
+            "Acariciar sólo tras el saludo final; durante la prueba, premiar cediendo la mano, sin voz ni chasquidos.",
+            "Repasar la prueba a pie y con el caballo, letra a letra, antes de montarla entera.",
         ],
     },
     "precision": {"title": "Precisión en la letra", "why": "Las paradas y transiciones se valoran en la letra.",
                   "drills": ["Practicar paradas en un cono situado en la línea central."]},
-    "recorrido": {"title": "Recorrido", "why": "Los errores de recorrido penalizan -5 (el tercero elimina).",
+    "recorrido": {"title": "Recorrido", "why": "Los errores de recorrido penalizan -5 cada uno y el tercero descalifica "
+                                               "(Art. 19, pág. 24; 'Error de recorrido', pág. 29).",
                   "drills": ["Repasar la prueba a pie y con el caballo antes del concurso."]},
+    "lateral": {
+        "title": "Cesiones y travers",
+        "why": "La hoja de iniciados pide cesiones casi paralelas al lado largo con la nuca hacia la pierna que cede (ej. 4) "
+               "y travers con la grupa dentro (ej. 14 y 17); el Manual FEI (p. 17-18) describe los dos.",
+        "drills": [
+            "Cesión al paso desde la línea de cuarto hacia la pista, con una barra en el suelo paralela al lado largo de guía.",
+            "Pensar en mover primero las espaldas y luego la grupa: si la grupa se adelanta, la cesión pierde el paralelo.",
+            "Travers en la pared al paso, 3-4 trancos, y enderezar; aumentar el ángulo poco a poco hasta ~30°.",
+        ],
+    },
 }
 
 

@@ -16,6 +16,7 @@ import numpy as np
 from ..core import arena
 from ..core.camera import Camera, calibrate_extrinsics_planar, intrinsics, look_at
 from ..offline.protocol import Segment, build_route
+from ..reglas.hojas import hoja as _hoja
 from ..core.skeleton import HORSE_KP, RIDER_KP
 
 # Parámetros de aire: frecuencia de tranco (Hz) a velocidad de referencia v0,
@@ -29,9 +30,12 @@ GAIT_PARAMS = {
                      off={"LH": 0.0, "RH": 0.30, "LF": 0.30, "RF": 0.45}),
     "canter_L": dict(v0=4.0, f0=1.65, duty=0.38, lift=0.24, bob=0.05, bob_k=1,
                      off={"RH": 0.0, "LH": 0.30, "RF": 0.30, "LF": 0.45}),
+    # paso atrás: diagonal en 2 tiempos sin suspensión (Manual FEI, p. 14), lento y con poca elevación
+    "rein_back": dict(v0=0.5, f0=0.8, duty=0.55, lift=0.14, bob=0.005, bob_k=2,
+                      off={"LF": 0.0, "RH": 0.0, "RF": 0.5, "LH": 0.5}),
 }
-GAIT_SPEED = {"walk": 1.6, "trot": 3.3, "canter_L": 4.0, "canter_R": 4.0}
-NECK_ELEV = {"halt": 34.0, "walk": 32.0, "trot": 38.0, "canter_L": 40.0, "canter_R": 40.0}
+GAIT_SPEED = {"walk": 1.6, "trot": 3.3, "canter_L": 4.0, "canter_R": 4.0, "rein_back": 0.5}
+NECK_ELEV = {"halt": 34.0, "walk": 32.0, "trot": 38.0, "canter_L": 40.0, "canter_R": 40.0, "rein_back": 34.0}
 LEGS = ("LF", "RF", "LH", "RH")
 LEG_UPPER = {"LF": (0.62, 0.20, 1.20), "RF": (0.62, -0.20, 1.20), "LH": (-0.62, 0.21, 1.30), "RH": (-0.62, -0.21, 1.30)}
 LEG_HOOF0 = {"LF": (0.62, 0.15), "RF": (0.62, -0.15), "LH": (-0.60, 0.15), "RH": (-0.60, -0.15)}
@@ -41,6 +45,11 @@ FETLOCK_H = 0.17
 
 def family(g: str) -> str:
     return "canter" if g.startswith("canter") else g
+
+
+def _runs_bool(m: np.ndarray) -> list[tuple[int, int]]:
+    d = np.diff(np.r_[0, m.astype(int), 0])
+    return list(zip(np.where(d == 1)[0], np.where(d == -1)[0]))
 
 
 def _lowpass_noise(rng, n, dt, tau, sigma):
@@ -76,7 +85,10 @@ def _two_bone(A, C, l1, l2, hint):
 
 # ---------------------------------------------------------------------------
 def _dense_path(segs: list[Segment], ds=0.05):
-    P, gait, mov, vt, tag = [], [], [], [], []
+    """Muestrea la ruta cada `ds` m y la suaviza (esquinas). Devuelve además, por muestra, el giro del cuerpo respecto
+    al avance (`yaw_off_deg` del tramo, NaN = sin indicar), la flexión lateral de cabeza y cuello y la marcha atrás.
+    El suavizado se hace por trozos separados en los cambios de sentido (paso atrás) para no redondear la vuelta."""
+    P, gait, mov, vt, tag, yoff, flex = [], [], [], [], [], [], []
     halts = []  # (índice de muestra, duración, mov, tag)
     for sg in segs:
         if sg.gait == "halt":
@@ -95,30 +107,53 @@ def _dense_path(segs: list[Segment], ds=0.05):
             mov.append(sg.mov)
             vt.append(sg.speed if sg.speed else GAIT_SPEED[sg.gait])
             tag.append(sg.tag)
+            yoff.append(np.nan if sg.yaw_off_deg is None else sg.yaw_off_deg)
+            flex.append(sg.flex_deg)
     P = np.asarray(P)
-    # Suavizado (radio de giro realista en las esquinas)
+    back = np.array([g == "rein_back" for g in gait])
+    # Suavizado (radio de giro realista en las esquinas), por trozos entre cambios de sentido
     w = int(1.0 / ds)  # media móvil de 2 m: redondea esquinas sin encoger los círculos
-    pad = np.pad(P, ((w, w), (0, 0)), mode="edge")
     ker = np.ones(2 * w + 1) / (2 * w + 1)
-    Ps = np.column_stack([np.convolve(pad[:, k], ker, mode="valid") for k in range(2)])
+    cuts = [0] + [i for i in range(1, len(P)) if back[i] != back[i - 1]] + [len(P)]
+    parts = []
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        if back[a]:
+            parts.append(P[a:b])   # el paso atrás es recto: sin suavizar (la media móvil lo acortaría)
+            continue
+        pad = np.pad(P[a:b], ((w, w), (0, 0)), mode="edge")
+        parts.append(np.column_stack([np.convolve(pad[:, k], ker, mode="valid") for k in range(2)]))
+    Ps = np.vstack(parts)
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(Ps, axis=0), axis=1))]
-    return Ps, s, np.array(gait), np.array(mov), np.array(vt, float), np.array(tag), halts
+    return (Ps, s, np.array(gait), np.array(mov), np.array(vt, float), np.array(tag), halts,
+            np.array(yoff, float), np.array(flex, float), back, cuts)
 
 
-def simulate_ride(profile: dict, fps: float = 50.0, seed: int = 7) -> dict:
+def simulate_ride(profile: dict, fps: float = 50.0, seed: int = 7, hoja: str | None = None,
+                  route: list[Segment] | None = None) -> dict:
+    """Recorrido sintético. Sin `hoja` ni `route`, la prueba de alevines (`protocol.build_route`), como siempre;
+    `hoja="senior_iniciados"` usa la ruta de esa hoja (`roca.reglas.hoja(...).ruta(profile)`)."""
     rng = np.random.default_rng(seed)
-    segs = build_route(profile)
-    P, s_arr, g_arr, m_arr, vt_arr, tag_arr, halts = _dense_path(segs)
+    segs = route if route is not None else _hoja(hoja).ruta(profile) if hoja else build_route(profile)
+    P, s_arr, g_arr, m_arr, vt_arr, tag_arr, halts, yoff_arr, flex_arr, back_arr, cuts = _dense_path(segs)
     n = len(s_arr)
     ds = np.diff(s_arr, append=s_arr[-1] + 1e-3)
 
     # Límite de velocidad por curvatura y por paradas (pasadas hacia atrás/adelante)
-    tang = np.gradient(P, axis=0)
-    head = np.unwrap(np.arctan2(tang[:, 1], tang[:, 0]))
+    if len(cuts) == 2:
+        tang = np.gradient(P, axis=0)
+        head = np.unwrap(np.arctan2(tang[:, 1], tang[:, 0]))
+    else:
+        # rumbo por trozos (sin gradiente a través del cambio de sentido); en el paso atrás el cuerpo mira al revés
+        hd = []
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            tg = np.gradient(P[a:b], axis=0) if b - a > 1 else np.array([[1.0, 0.0]])
+            h = np.arctan2(tg[:, 1], tg[:, 0])
+            hd.append(h + (np.pi if back_arr[a] else 0.0))
+        head = np.unwrap(np.concatenate(hd))
     curv = np.abs(np.gradient(head) / np.maximum(np.gradient(s_arr), 1e-6))
     curv = np.convolve(curv, np.ones(21) / 21, mode="same")
     vlim = np.minimum(vt_arr, np.sqrt(3.5 / np.maximum(curv, 1e-3)))
-    vlim = np.maximum(vlim, np.where(g_arr == "walk", 1.2, 1.9))
+    vlim = np.maximum(vlim, np.where(g_arr == "walk", 1.2, np.where(back_arr, 0.35, 1.9)))
     halt_idx = {h[0]: h for h in halts}
     for i in halt_idx:
         vlim[i] = 0.0
@@ -159,6 +194,18 @@ def simulate_ride(profile: dict, fps: float = 50.0, seed: int = 7) -> dict:
     htag = np.array(t_htag)
     xy = np.column_stack([np.interp(sv, s_arr, P[:, 0]), np.interp(sv, s_arr, P[:, 1])])
     yaw = np.interp(sv, s_arr, head)
+    # giro del cuerpo respecto al avance (cesión, travers) y flexión lateral de cabeza y cuello
+    yo = yoff_arr[ti]
+    if np.isfinite(yo).any():
+        yaw = yaw + np.radians(_ema(np.nan_to_num(yo), dt, 0.4))
+    flex_t = flex_arr[ti]
+    if profile.get("incurvacion"):
+        # la cabeza sigue la curva (incurvación hacia dentro): ~8° en un círculo de 10 m, salvo donde el tramo fija otra
+        kappa = np.gradient(np.interp(sv, s_arr, head)) / np.maximum(np.gradient(sv), 1e-3)
+        kappa = np.where(v > 0.3, kappa, 0.0)
+        flex_t = np.where(flex_t != 0, flex_t, np.clip(40.0 * kappa, -10, 10))
+    flex = np.radians(_ema(flex_t, dt, 0.5))
+    is_back = back_arr[ti]
     gait = g_arr[ti].astype(object)
     gait_true = np.where(is_halt, "halt", gait).astype(object)
     mov = m_arr[ti]
@@ -226,10 +273,11 @@ def simulate_ride(profile: dict, fps: float = 50.0, seed: int = 7) -> dict:
     nod = np.where(fam == "walk", 2.5 * np.sin(4 * np.pi * phase), 0.0) * move_k
     hnp = hnp + nod
     elev = np.radians(_ema(np.array([NECK_ELEV[g] for g in gait_true]), dt, 0.8))
-    poll = withers + 0.95 * (np.cos(elev)[:, None] * fwd + np.sin(elev)[:, None] * up)
+    nfwd = np.cos(flex)[:, None] * fwd + np.sin(flex)[:, None] * left   # cuello flexionado hacia un lado
+    poll = withers + 0.95 * (np.cos(elev)[:, None] * nfwd + np.sin(elev)[:, None] * up)
     ph = np.radians(hnp)[:, None]
-    nasal = -np.cos(ph) * up + np.sin(ph) * fwd
-    face_fwd = np.cos(ph) * fwd + np.sin(ph) * up
+    nasal = -np.cos(ph) * up + np.sin(ph) * nfwd
+    face_fwd = np.cos(ph) * nfwd + np.sin(ph) * up
     put("poll", poll)
     put("nose", poll + 0.58 * nasal)
     put("eye", poll + 0.16 * nasal + 0.07 * face_fwd)
@@ -237,10 +285,11 @@ def simulate_ride(profile: dict, fps: float = 50.0, seed: int = 7) -> dict:
 
     # Miembros
     final_halt = (htag == "final")
-    unsq = _ema(np.where(final_halt, profile["halt13_unsquare"], 0.0), dt, 0.3)
+    unsq = _ema(np.where(final_halt, profile.get("halt13_unsquare", 0.0), 0.0), dt, 0.3)
+    pasos_atras = 0
     for leg in LEGS:
         lp = (phase - offs[leg]) % 1.0
-        sweep = v * duty / f_str  # recorrido del casco durante el apoyo
+        sweep = np.where(is_back, -1.0, 1.0) * v * duty / f_str  # recorrido del casco durante el apoyo
         stance = lp < duty
         u_st = np.where(stance, lp / duty, 0)
         u_sw = np.where(~stance, (lp - duty) / (1 - duty), 0)
@@ -250,6 +299,12 @@ def simulate_ride(profile: dict, fps: float = 50.0, seed: int = 7) -> dict:
         if leg == "RH":
             hx = hx - unsq
         hoof = body(0, 0, 0) + (x0 + hx)[:, None] * fwd + y0 * left + (hz + 0.03)[:, None] * up
+        if leg[1] == "F" and is_back.any():
+            # verdad del paso atrás: fases de vuelo de cada anterior con el caballo retrocediendo
+            # (solo los que levantan el casco al menos 5 cm: los arrastrados no se ven como paso)
+            for s0, s1 in _runs_bool(~stance):
+                if is_back[s0:s1].mean() > 0.5 and hz[s0:s1].max() > 0.05:
+                    pasos_atras += 1
         ux, uy, uz = LEG_UPPER[leg]
         upper = body(ux, uy, uz) + dz
         fet = hoof + FETLOCK_H * up + np.where(stance, 0, 0.06 * np.sin(np.pi * u_sw))[:, None] * (fwd if leg[1] == "H" else -fwd)
@@ -297,6 +352,15 @@ def simulate_ride(profile: dict, fps: float = 50.0, seed: int = 7) -> dict:
     l_hand = body(0.47, 0.03, 1.93) + 0.25 * np.sin(lean)[:, None] * fwd + rdz * 0.7 \
         + jit_h[:, :1] * fwd + jit_h[:, 1:2] * left + jit_h[:, 2:3] * up
     r_rest = Rr[:, rk["R_hip"]] + 0.14 * fwd - 0.07 * left + 0.06 * up
+    if profile.get("dos_manos"):
+        # a dos manos (iniciados, intermedia, alevines e infantiles: Art. 17, 1.2 y 6): las dos manos sobre la cruz, a
+        # ~17 cm una de otra. El temblor de la mano derecha sale de un generador propio para no mover el resto de la
+        # salida (ruido anatómico de abajo): el sintético de alevines solo cambia en las manos (VERIFICACION V4).
+        rng_r = np.random.default_rng([seed, 355])
+        jit_r = np.column_stack([_lowpass_noise(rng_r, F, dt, 0.25, hj) for _ in range(3)])
+        l_hand = l_hand + 0.04 * left
+        r_rest = body(0.47, -0.10, 1.93) + 0.25 * np.sin(lean)[:, None] * fwd + rdz * 0.7 \
+            + jit_r[:, :1] * fwd + jit_r[:, 1:2] * left + jit_r[:, 2:3] * up
     # Caricias (mano derecha al cuello por delante de las riendas)
     w = np.zeros(F)
     tt = np.arange(F) * dt
@@ -322,7 +386,7 @@ def simulate_ride(profile: dict, fps: float = 50.0, seed: int = 7) -> dict:
     return {
         "fps": fps, "t": tt, "horse": H, "rider": Rr,
         "gt": {"gait": gait_true, "mov": mov, "speed": v, "yaw": yaw, "hnp": hnp,
-               "lean": np.degrees(lean), "caress": w > 0.5, "tag": tag},
+               "lean": np.degrees(lean), "caress": w > 0.5, "tag": tag, "pasos_atras": pasos_atras},
     }
 
 

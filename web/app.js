@@ -361,6 +361,8 @@
     state.playing = force ?? !state.playing;
     $("#btn-play").textContent = state.playing ? "❚❚" : "▶";
     $("#btn-play").setAttribute("aria-label", state.playing ? "Pausar" : "Reproducir");
+    // pausar calla también el aviso que se está diciendo («Escuchar avisos»)
+    if (!state.playing && "speechSynthesis" in window) speechSynthesis.cancel();
   }
   $("#btn-play").addEventListener("click", () => { if (state.t >= duration - 0.1) setTime(0); togglePlay(); });
   $("#scrub").addEventListener("input", (e) => setTime((e.target.value / 1000) * duration, { fromScrub: true }));
@@ -411,19 +413,54 @@
     row.className = "marks cue-marks";
     row.style.height = "16px";
     row.setAttribute("aria-label", "Avisos dados en vivo");
+    const CUE_TXT = Object.fromEntries(CUES.map((c) => [c.key, c.text]));
     CUES.forEach((c) => {
       const b = document.createElement("button");
-      b.textContent = "▲";
+      const ref = c.tipo === "refuerzo";   // «Bien» tras corregir: círculo verde, no triángulo
+      b.textContent = ref ? "●" : "▲";
       b.style.left = `${(c.t / duration) * 100}%`;
-      b.style.color = CUE_COL[c.category] || "var(--accent)";
-      b.style.fontSize = "10px";
-      b.setAttribute("aria-label", `Aviso en ${fmtT(c.t)}: ${c.text}`);
-      b.addEventListener("mousemove", (ev) => showTip(`<div class="v">«${esc(c.text)}»</div><div class="t">${fmtT(c.t)} · aviso en vivo · ${esc(CUE_CAT[c.category] || c.category || "")}</div>`, ev.clientX, ev.clientY));
+      b.style.color = ref ? "#30a46c" : CUE_COL[c.category] || "var(--accent)";
+      b.style.fontSize = ref ? "9px" : "10px";
+      if (ref) b.style.top = "3px";
+      b.setAttribute("aria-label", `${ref ? "Refuerzo" : "Aviso"} en ${fmtT(c.t)}: ${c.text}`);
+      const what = ref ? `refuerzo en vivo${c.corrige ? ` · corrige «${esc(CUE_TXT[c.corrige] || c.corrige)}»` : ""}`
+        : `aviso en vivo · ${esc(CUE_CAT[c.category] || c.category || "")}`;
+      b.addEventListener("mousemove", (ev) => showTip(`<div class="v">«${esc(c.text)}»</div><div class="t">${fmtT(c.t)} · ${what}</div>`, ev.clientX, ev.clientY));
       b.addEventListener("mouseleave", () => hideTip());
       b.addEventListener("click", () => setTime(c.t));
       row.appendChild(b);
     });
     marks.parentNode.appendChild(row);
+
+    // «Escuchar avisos»: al reproducir, dice cada aviso al pasar por su instante, como lo oyó el jinete.
+    // Solo con reproducción continua: un salto de la barra o de las flechas (> 1 s) no habla, para no soltar
+    // de golpe todos los avisos que quedan en medio. Sin speechSynthesis (navegador sin voz) no se ofrece.
+    if ("speechSynthesis" in window) {
+      const lab = document.createElement("label");
+      lab.innerHTML = '<input type="checkbox" id="t-voz"> Escuchar avisos';
+      $(".toggles").appendChild(lab);
+      const voz = $("#t-voz");
+      const vozEs = () => speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith("es"));
+      let prevT = state.t;
+      onTime((t) => {
+        const t0 = prevT;
+        // tras un salto (clic en una marca, barra, flechas) se cuenta desde un poco antes del punto de llegada:
+        // así, al reproducir desde la marca de un aviso, ese aviso también se dice
+        const salto = !state.playing || t <= t0 || t - t0 > 1;
+        prevT = salto ? t - 0.05 : t;
+        if (!voz.checked || salto) return;
+        CUES.filter((c) => c.t > t0 && c.t <= t).forEach((c) => {
+          const u = new SpeechSynthesisUtterance(c.text);
+          u.lang = "es-ES";
+          const v = vozEs();
+          if (v) u.voice = v;
+          // a más de 1× la cola se alargaría sin fin: el aviso nuevo corta al anterior
+          if (state.speed > 1) speechSynthesis.cancel();
+          speechSynthesis.speak(u);
+        });
+      });
+      voz.addEventListener("change", () => { if (!voz.checked) speechSynthesis.cancel(); });
+    }
   }
   function jumpTo(t, n) {
     setTime(t);
@@ -462,7 +499,7 @@
   // ------------------------------------------------------------------ Resumen
   const opp = R.opportunities;
   const lost = S.max - S.total;
-  const low = movs.filter((m) => m.note < 6);
+  const low = movs.filter((m) => m.note != null && m.note < 6);   // la sesión libre no tiene nota (null)
   const w = R.welfare;
   // Eliminación (caída), descalificación (mano derecha en las riendas) y casos a revisar
   function verdictAlerts() {
@@ -472,16 +509,20 @@
     let h = "";
     if (el.length) h += `<div class="section alert critical"><span class="ico" aria-hidden="true">!</span><div><b>Eliminado</b>${el.map(item).join("")}</div></div>`;
     if (S.disqualified) h += `<div class="section alert critical"><span class="ico" aria-hidden="true">!</span><div><b>Descalificado</b>
-      ${dq.filter((e) => e.disqualifying).map((e) => item({ t: e.t, reason: "Mano derecha en las riendas más de 3 s", evidence: `Las dos manos juntas durante ${fmt(e.dur_s, 1)} s.` })).join("")}</div></div>`;
+      ${dq.filter((e) => e.disqualifying !== false).map((e) => item({ t: e.t, reason: e.reason || "Descalificación", rule: e.rule,
+        evidence: e.evidence || (e.dur_s != null ? `Durante ${fmt(e.dur_s, 1)} s.` : "") })).join("")}</div></div>`;
     if (rv.length) h += `<div class="section alert warning"><span class="ico" aria-hidden="true">!</span><div><b>Revisar en el vídeo</b>${rv.map(item).join("")}</div></div>`;
     return h;
   }
   const verdict = S.eliminated ? "Eliminado" : S.disqualified ? "Descalificado" : null;
 
   $("#pane-summary").innerHTML = `
-    ${R.meta.free ? `<div class="section alert warning"><span class="ico" aria-hidden="true">!</span><div><b>Sesión libre: sin nota</b>
+    ${S.empty ? `<div class="section alert warning"><span class="ico" aria-hidden="true">!</span><div><b>Sin datos 3D suficientes</b>
+      ${esc((S.not_evaluable[0] || {}).why || "")} Revisa la orientación de las cámaras y que el binomio esté a la vista.</div></div>`
+      : R.meta.free ? `<div class="section alert warning"><span class="ico" aria-hidden="true">!</span><div><b>Sesión libre: sin nota</b>
       No se ha reconocido la reprise en la trayectoria (clase libre o recorrido incompleto). Se muestran el 3D, los aires, la postura y los avisos dados en vivo.</div></div>` : ""}
     ${verdictAlerts()}
+    ${planSummary()}
     <div class="section kpis">
       <div class="kpi"><div class="v num">${verdict || `${fmt(S.percent, 1)}%`}</div><div class="l">${verdict ? `Nota sin validez (${fmt(S.percent, 1)}% calculado)` : "Nota orientativa"}</div></div>
       <div class="kpi"><div class="v num">${fmt(lost, 1)}</div><div class="l">Puntos por debajo del máximo</div></div>
@@ -504,8 +545,40 @@
       El recorrido se ha generado por simulación con errores conocidos y ha pasado por el pipeline real (cámaras simuladas → triangulación → métricas → puntuación). Ver <button class="link" id="go-quality">Calidad 3D</button>${window.ROCA_PFERD ? ` y la <button class="link" id="go-real">validación con vídeo y mocap reales (PFERD)</button>` : ""}.</div></div>` : ""}
   `;
   $("#see-all-opp").addEventListener("click", () => showTab("improve"));
+  $("#see-plan")?.addEventListener("click", () => showTab("improve"));
   $("#go-quality")?.addEventListener("click", () => showTab("quality"));
   $("#go-real")?.addEventListener("click", () => showTab("real"));
+
+  // Plan de entrenamiento (ESPEC_AMATEUR §4; R.plan de roca/offline/plan.py)
+  function planSummary() {
+    const P = R.plan;
+    if (!P || !P.prioridades || !P.prioridades.length) return "";
+    return `<div class="section"><h3>Qué trabajar en la próxima clase</h3>
+      <ol>${P.prioridades.map((p) => `<li><b>${esc(p.title)}</b>${p.points != null ? ` <span class="muted">· −${fmt(p.points, 1)} pts</span>` : ""}${p.n_avisos ? ` <span class="muted">· ${p.n_avisos} aviso(s), ${p.n_refuerzos} corregido(s)</span>` : ""}</li>`).join("")}</ol>
+      <button class="link" id="see-plan">Ver el plan de entrenamiento →</button></div>`;
+  }
+  function planSection() {
+    const P = R.plan;
+    if (!P || !P.prioridades || !P.prioridades.length) return "";
+    const TEND = { mejora: "✓ mejora", empeora: "✕ empeora", igual: "= igual" };
+    const evo = (p) => {
+      const prev = p.evolucion || [];
+      if (!prev.length) return "";
+      const val = (e) => (p.points != null ? (e.puntos != null ? `−${fmt(e.puntos, 1)} pts` : "—") : (e.avisos_min != null ? `${fmt(e.avisos_min, 2)} avisos/min` : "—"));
+      const now = p.points != null ? `−${fmt(p.points, 1)} pts` : `${fmt(p.avisos_min, 2)} avisos/min`;
+      return `<div class="ev">Evolución: ${prev.map((e) => `${esc(String(e.fecha || "").slice(0, 10))} ${val(e)}`).join(" · ")} · <b>hoy ${now}</b>${p.tendencia ? ` (${TEND[p.tendencia] || p.tendencia})` : ""}</div>`;
+    };
+    return `<div class="section"><h3>Plan de entrenamiento</h3>
+      <p class="secondary">${P.fuente === "puntos" ? "Las 3 áreas con más puntos recuperables en esta sesión." : "Sesión sin nota: las áreas con más avisos en vivo."} ${esc(P.nota || "")}</p>
+      ${P.prioridades.map((p, i) => `<div class="opp">
+        <div class="opp-head"><h4>${i + 1}. ${esc(p.title)}</h4>${p.points != null ? `<span class="pts">−${fmt(p.points, 1)} <small>pts</small></span>` : ""}</div>
+        <p class="secondary">${esc(p.why)}</p>
+        ${p.items && p.items.length ? `<div class="items">${p.items.map((it) => `<div class="item"><div>${esc(it.reason)}<div class="ev">${esc(it.where)} · ${esc(it.evidence)}</div></div></div>`).join("")}</div>` : ""}
+        <div class="ev">${p.n_avisos ? `En vivo: ${p.avisos.map((a) => `«${esc(a.text)}» ×${a.n}`).join(", ")}; corregido ${p.n_refuerzos} vez/veces («Bien»).` : "Sin avisos en vivo de esta área."}</div>
+        ${evo(p)}
+        <details open><summary>Ejercicios</summary><ul>${p.drills.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></details>
+      </div>`).join("")}</div>`;
+  }
 
   function bestWorst() {
     const sorted = [...movs].sort((a, b) => a.note - b.note);
@@ -531,7 +604,7 @@
   }
 
   // ------------------------------------------------------------------ Mejoras
-  $("#pane-improve").innerHTML = `<div class="section"><p class="secondary">Cada área agrupa las deducciones detectadas, con la evidencia medida en 3D y ejercicios de entrenamiento.
+  $("#pane-improve").innerHTML = `${planSection()}<div class="section"><p class="secondary">Cada área agrupa las deducciones detectadas, con la evidencia medida en 3D y ejercicios de entrenamiento.
     Los puntos incluyen los coeficientes de la hoja (conjunto ×2).</p>${opp.map((o) => oppCard(o, true)).join("")}</div>
     ${S.not_evaluable.length ? `<div class="section alert warning"><span class="ico" aria-hidden="true">!</span><div><b>No evaluable en esta versión</b>
       ${S.not_evaluable.map((n) => `${esc(n.reason)} — ${esc(n.why)}`).join("<br>")}</div></div>` : ""}`;

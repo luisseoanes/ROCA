@@ -185,7 +185,8 @@ def session_dir(tmp_path_factory):
         cams_cfg.append({"name": name, "video": video.name, "calibration": f"{name}.json"})
     cfg = {"cameras": cams_cfg, "sync": {"method": "flash", "search_s": 1.2, "max_lag_s": 0.5},
            "start_frame": lead, "stop_frame": lead + F, "min_conf": 0.4,
-           "detectors": {"horse": {"type": "test"}, "rider": {"type": "test"}}, "work_dir": "work"}
+           "detectors": {"horse": {"type": "test"}, "rider": {"type": "test"}}, "work_dir": "work",
+           "categoria": "alevines"}   # sintético de la reprise de alevines
     (d / "session.json").write_text(json.dumps(cfg), encoding="utf-8")
     return d, gt, proj, offsets, nh
 
@@ -206,7 +207,7 @@ def test_session_end_to_end(session_dir):
     q = out["validation"]
     assert q["real"] and q["raw_coverage_pct"] > 90 and q["reproj_px"] < 3
 
-    truth = score(analyze(gt["horse"], gt["rider"], gt["fps"]))
+    truth = score(analyze(gt["horse"], gt["rider"], gt["fps"], categoria="alevines"))
     assert abs(out["score"]["percent"] - truth["percent"]) < 2.0
 
     rep = build_report(out, {"synthetic": False, "rider": "R", "horse": "H"})

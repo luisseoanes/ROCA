@@ -20,6 +20,7 @@ from .scoring import score
 from ..core.skeleton import HORSE_KP, RIDER_KP
 from ..core.smoothing import kalman_smooth, observation_sigma, q_for_names
 from ..core.triangulation import fill_and_smooth, triangulate
+from ..reglas import CATEGORIA_COMPAT, categoria as _categoria
 
 N_H = len(HORSE_KP)
 
@@ -60,7 +61,13 @@ def triangulate_session(rig: list[Camera], uv: np.ndarray, fps: float, thr_px: f
     return out
 
 
-def run_poc(profile: dict, seed: int = 7, n_cams: int = 6, fps: float = 50.0, verbose: bool = True) -> dict:
+def run_poc(profile: dict, seed: int = 7, n_cams: int = 6, fps: float = 50.0, verbose: bool = True,
+            categoria: str = CATEGORIA_COMPAT) -> dict:
+    """PoC sintético de punta a punta. `categoria` decide la hoja del recorrido simulado y la del análisis, que tienen
+    que ser la misma: `profile` debe ser un perfil de esa hoja (alevines: `protocol.DEMO_PROFILE`/`IDEAL_PROFILE`;
+    senior iniciados: `reglas.hojas.senior_iniciados.DEMO_PROFILE`/`IDEAL_PROFILE`). Por defecto alevines, porque es
+    el perfil que pasan los llamadores históricos; `scripts/run_poc.py --categoria` elige."""
+    hoja_sim = _categoria(categoria).hoja
     rng = np.random.default_rng(seed + 1000)
     tlog = {}
 
@@ -69,7 +76,7 @@ def run_poc(profile: dict, seed: int = 7, n_cams: int = 6, fps: float = 50.0, ve
             print(msg, flush=True)
 
     t0 = time.time()
-    gt = synth.simulate_ride(profile, fps=fps, seed=seed)
+    gt = synth.simulate_ride(profile, fps=fps, seed=seed, hoja=None if hoja_sim == CATEGORIA_COMPAT else hoja_sim)
     X_gt = np.concatenate([gt["horse"], gt["rider"]], axis=1)
     tlog["simulate_s"] = time.time() - t0
     log(f"[1/5] Recorrido sintético: {X_gt.shape[0]} frames ({X_gt.shape[0] / fps:.0f} s), {X_gt.shape[1]} keypoints")
@@ -91,13 +98,13 @@ def run_poc(profile: dict, seed: int = 7, n_cams: int = 6, fps: float = 50.0, ve
         f"(mediana {np.nanmedian(err) * 100:.1f} cm) en {tlog['triangulate_s']:.1f} s")
 
     H, R = X[:, :N_H], X[:, N_H:]
-    an = analyze(H, R, fps)
+    an = analyze(H, R, fps, categoria=categoria)
     sc = score(an)
     opp = opportunities(sc)
     log(f"[5/5] Puntuación: {sc['total']}/{sc['max']} = {sc['percent']}%  ({len(opp)} áreas de mejora)")
 
     # Validación frente a la verdad (sólo posible en el PoC)
-    an_gt = analyze(gt["horse"], gt["rider"], fps)
+    an_gt = analyze(gt["horse"], gt["rider"], fps, categoria=categoria)
     valid = _validation(gt, an, an_gt, err, rec, fps)
     return {"gt": gt, "X": X, "rec": rec, "uv_vis": vis, "rig": est_rig, "true_rig": true_rig, "calib": calib,
             "analysis": an, "score": sc, "opportunities": opp, "validation": valid, "fps": fps}

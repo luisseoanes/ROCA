@@ -23,7 +23,7 @@ calculadas en cada paso con lo que ha llegado en los últimos segundos:
   circle_diam_m        diámetro del círculo que está trazando (ajuste de Kåsa, geometry.fit_circle, a los
                        últimos 5 s); solo si ha girado lo bastante y la trayectoria es redonda.
   track_dist_m         distancia a la pista de trabajo (la pisada, protocol.TRACK_INSET dentro del cercado).
-  movement, next_letter, next_letter_dist_m   seguimiento de la reprise (RepriseTracker, protocol.BOUNDARIES).
+  movement, next_letter, next_letter_dist_m   seguimiento de la reprise (RepriseTracker, `limites` de la hoja).
 
 Fiabilidad (ESPEC §4.4): un punto vale si es finito, su `source` no es SRC_NONE ni SRC_SINGLE y su `X_std` es
 ≤ 8 cm. Una métrica con menos de la mitad de su ventana con datos válidos devuelve None. Las métricas que
@@ -38,8 +38,10 @@ import numpy as np
 from scipy.ndimage import uniform_filter1d
 
 from ..metrics.geometry import fit_circle
-from ..offline.protocol import BOUNDARIES, IDEAL_PROFILE, MOVEMENTS, TP, TRACK_INSET, build_route
+from ..reglas.hojas import TP, TRACK_INSET, Hoja
+from ..reglas.hojas import hoja as _hoja
 from ..offline.segmentation import PT_TOL, VIA_TOL
+from ..core.arena import HALF_W, LENGTH
 from ..core.skeleton import hidx, ridx
 from .contracts import N_H, SRC_NONE, SRC_SINGLE, SRC_TRIANGULATED, LiveState
 
@@ -47,8 +49,10 @@ MAX_STD_M = 0.08          # X_std máximo de un punto fiable (criterio general d
 # Fiabilidad por métrica (verificación F4): 8 cm valen para una posición, no para un ángulo entre dos puntos a 25 cm.
 # Para los ángulos se pide que el error angular de 1 sigma (≈ √2·σ / L) no pase de MAX_ANG_ERR_DEG: σ ≤ 0,1·L.
 MAX_ANG_ERR_DEG = 8.0
-SEG_M = {"tronco": 0.55, "cabeza": 0.25, "pie": 0.25, "nasal": 0.58, "pierna": 0.80}   # longitudes nominales (m)
+SEG_M = {"tronco": 0.55, "cabeza": 0.25, "pie": 0.25, "nasal": 0.58, "pierna": 0.80,   # longitudes nominales (m)
+         "hombros": 0.38, "caderas": 0.32, "cuello": 0.95, "dorso": 1.20}
 SEG_TOL = (0.6, 1.5)      # longitud medida / nominal admitida: fuera de eso, un punto está mal triangulado
+DORSO_EJE_M = 0.10        # dorso a la línea cruz-grupa: más, el eje del caballo está mal triangulado (V11)
 POS_STD_M = 0.03          # posiciones que se comparan con umbrales de pocos cm (mano, pierna, asiento, rebote)
 HEEL_RANGE_DEG = (-20.0, 45.0)   # un talón 20° por encima de la punta no es una postura de montar
 HAND_MAX_M = 0.8          # mano a más de 80 cm de la cruz: punto mal asignado
@@ -64,6 +68,9 @@ CIRCLE_S = 5.0
 CIRCLE_MIN_TURN_DEG = 100.0
 CIRCLE_MAX_RMS_M = 0.12        # más: el ajuste mezcla el arco con la recta de entrada y engorda el radio
 GAIT_S = 1.5              # ventana de la frecuencia del aire: más corta que la general para reaccionar antes
+IRREG_S = 2.0             # ventana de la irregularidad (≈ 5 medias zancadas al trote)
+TWO_HANDS_S = 0.3         # mano derecha en las riendas: ventana corta, el aviso tiene que salir a ≤ 1,5 s
+EDGE_S = 0.3              # cascos junto a la valla: ventana corta (seguridad)
 GAIT_VOTE_S = 0.4         # el aire publicado es la moda de las estimaciones de los últimos 0,4 s
 
 # Puntos del tronco del caballo que suben y bajan juntos (el "bob" de roca.data.synth / el dorso real)
@@ -78,9 +85,18 @@ def _r(name: str) -> int:
 
 _HEAD, _NECK = _r("head"), _r("neck")
 _LHIP, _RHIP = _r("L_hip"), _r("R_hip")
-_LHAND = _r("L_hand")
+_LHAND, _RHAND = _r("L_hand"), _r("R_hand")
+_LSH, _RSH = _r("L_shoulder"), _r("R_shoulder")
+_LELB, _RELB = _r("L_elbow"), _r("R_elbow")
+_CROUP = hidx("croup")
+_HOOVES = [hidx(f"{leg}_hoof") for leg in ("LF", "RF", "LH", "RH")]
 _HEEL = (_r("L_heel"), _r("R_heel"))
 _TOE = (_r("L_toe"), _r("R_toe"))
+
+
+def _to_horse(v: np.ndarray, fwd: np.ndarray, left: np.ndarray) -> np.ndarray:
+    """Vector del mundo en el marco del caballo: (avance, izquierda, arriba)."""
+    return np.array([v @ fwd, v @ left, v[2]])
 
 
 def _ang_std(length_m: float) -> float:
@@ -97,6 +113,10 @@ def point_ok(st: LiveState) -> np.ndarray:
     return fin & (src != SRC_NONE) & (src != SRC_SINGLE) & std_ok
 
 
+def _abs(x: float | None) -> float | None:
+    return None if x is None else abs(x)
+
+
 def _nanmean_ok(vals: np.ndarray, n_expected: int) -> float | None:
     v = vals[np.isfinite(vals)]
     if n_expected <= 0 or len(v) < MIN_FRAC * n_expected or len(v) == 0:
@@ -104,10 +124,10 @@ def _nanmean_ok(vals: np.ndarray, n_expected: int) -> float | None:
     return float(np.mean(v))
 
 
-def _route_polylines() -> dict[int, np.ndarray]:
-    """Trayectoria de referencia de cada ejercicio (protocol.build_route con IDEAL_PROFILE), densa cada ~0,5 m."""
+def _route_polylines(h: Hoja) -> dict[int, np.ndarray]:
+    """Trayectoria de referencia de cada ejercicio (la ruta ideal de la hoja), densa cada ~0,5 m."""
     out: dict[int, list] = {}
-    for sg in build_route(IDEAL_PROFILE):
+    for sg in h.ruta():
         pts = np.asarray(sg.pts, float).reshape(-1, 2)
         dense = [pts[:1]]
         for a, b in zip(pts[:-1], pts[1:]):
@@ -119,7 +139,7 @@ def _route_polylines() -> dict[int, np.ndarray]:
 
 class RepriseTracker:
     """Sigue en qué ejercicio de la hoja va el binomio, en vivo, con la misma lógica que
-    `roca.offline.segmentation.segment` (puntos de paso de `protocol.BOUNDARIES`) pero paso a paso.
+    `roca.offline.segmentation.segment` (puntos de paso `limites` de la hoja de `roca.reglas.hojas`) pero paso a paso.
 
     El inicio de un ejercicio se fija en el mínimo de distancia a su punto, y se confirma al salir de la zona
     de tolerancia (o al alejarse 0,75 m del mínimo). Para no "encontrar" la reprise en una clase libre (verificación
@@ -138,9 +158,13 @@ class RepriseTracker:
     OFF_ROUTE_S = 3.0
     CONFIRM_S = 10.0
     STALE_S = 1.5
-    _ROUTES: dict | None = None
+    _ROUTES: dict[str, dict] = {}      # por hoja
 
-    def __init__(self, max_mov_s: float = 60.0):
+    def __init__(self, hoja: Hoja | str = "alevines", max_mov_s: float = 60.0):
+        self.hoja = _hoja(hoja) if isinstance(hoja, str) else hoja
+        if not self.hoja.tiene_ruta:
+            raise ValueError(f"la hoja {self.hoja.clave} no tiene ruta: no se puede seguir (modo libre)")
+        self.limites = self.hoja.limites
         self.max_mov_s = max_mov_s
         self.k = 0               # índice en BOUNDARIES del próximo ejercicio por empezar
         self.j = 0               # punto vía pendiente de ese ejercicio
@@ -157,8 +181,9 @@ class RepriseTracker:
         self.t_last: float | None = None
         self.t_off: float | None = None    # desde cuándo está fuera de la trayectoria
         self.t_now = 0.0
-        if RepriseTracker._ROUTES is None:
-            RepriseTracker._ROUTES = _route_polylines()
+        if self.hoja.clave not in RepriseTracker._ROUTES:
+            RepriseTracker._ROUTES[self.hoja.clave] = _route_polylines(self.hoja)
+        self.routes = RepriseTracker._ROUTES[self.hoja.clave]
 
     @property
     def movement(self):
@@ -169,14 +194,14 @@ class RepriseTracker:
             return None
         if self.t_now - self.t_entry < self.CONFIRM_S:
             return None
-        return MOVEMENTS[self.mov - 1]
+        return self.hoja.movimiento(self.mov)
 
     def elapsed(self, t: float) -> float:
         return float("nan") if self.t_start is None else t - self.t_start
 
     def _off_route(self, xy: np.ndarray) -> bool:
-        movs = [m for m in (self.mov, self.mov + 1) if m in self._ROUTES]
-        d = min(float(np.min(np.hypot(*(self._ROUTES[m] - xy).T))) for m in movs)
+        movs = [m for m in (self.mov, self.mov + 1) if m in self.routes]
+        d = min(float(np.min(np.hypot(*(self.routes[m] - xy).T))) for m in movs)
         return d > self.ROUTE_TOL_M
 
     def update(self, t: float, xy: np.ndarray | None) -> None:
@@ -202,16 +227,17 @@ class RepriseTracker:
                     return
             else:
                 self.t_off = None
-        mv = MOVEMENTS[self.mov - 1] if self.mov is not None else None
+        mv = self.hoja.movimiento(self.mov) if self.mov is not None else None
         if mv is not None:
             for ck in mv.checks:
                 if ck["type"] in ("transition", "halt") and np.hypot(*(xy - np.asarray(TP[ck["at"]]))) < 1.5:
                     self.passed.add(ck["at"])
-        if self.k >= len(BOUNDARIES):
+        if self.k >= len(self.limites):
             return
-        mov, vias, pt = BOUNDARIES[self.k]
+        mov, vias, pt = self.limites[self.k]
         if self.j < len(vias):
-            if np.hypot(*(xy - np.asarray(vias[self.j]))) < VIA_TOL:
+            v = vias[self.j]
+            if np.hypot(*(xy - np.asarray(v[:2]))) < (v[2] if len(v) > 2 else VIA_TOL):
                 self.j += 1
             return
         d = float(np.hypot(*(xy - np.asarray(pt))))
@@ -230,7 +256,7 @@ class RepriseTracker:
             self.inside = False
             self.dmin = np.inf
             self.t_off = None
-            if self.k >= len(BOUNDARIES):
+            if self.k >= len(self.limites):
                 self.done = True
 
     def next_letter(self) -> tuple[str | None, np.ndarray | None]:
@@ -241,11 +267,21 @@ class RepriseTracker:
             for ck in mv.checks:
                 if ck["type"] in ("transition", "halt") and ck["at"] not in self.passed:
                     return ck["at"], np.asarray(TP[ck["at"]], float)
-        if self.k < len(BOUNDARIES):
-            pt = BOUNDARIES[self.k][2]
+        if self.k < len(self.limites):
+            pt = self.limites[self.k][2]
             name = next((n for n, p in TP.items() if np.allclose(p, pt)), None)
             return name, np.asarray(pt, float)
         return None, None
+
+
+def arena_edge_distance(xy: np.ndarray) -> float:
+    """Distancia (m) de un punto a la valla de la pista de doma (40 × 20 m, Art. 15): + dentro, - fuera."""
+    x, y = float(xy[0]), float(xy[1])
+    inside = min(x - 0.0, LENGTH - x, HALF_W - y, y + HALF_W)
+    if inside >= 0:
+        return float(inside)
+    cx, cy = np.clip(x, 0.0, LENGTH), np.clip(y, -HALF_W, HALF_W)
+    return -float(np.hypot(x - cx, y - cy))
 
 
 def track_distance(xy: np.ndarray) -> float:
@@ -263,13 +299,17 @@ class LiveMetrics:
     """Métricas actuales a partir de los LiveState recibidos (solo pasado). `update` devuelve un dict en el que
     cada valor es None si no hay datos fiables (ver docstring del módulo)."""
 
-    def __init__(self, fps: float, window_s: float = 2.0, reprise: bool = True):
+    def __init__(self, fps: float, window_s: float = 2.0, reprise: bool = True, hoja: Hoja | str | None = "alevines"):
+        """hoja: la que sigue RepriseTracker (por defecto la de alevines, la de los tests antiguos; el Coach pasa la de
+        su categoría). Sin hoja, o una hoja sin ruta, no se sigue ninguna reprise."""
         self.fps = float(fps)
         self.window_s = float(window_s)
         self.long_s = max(CIRCLE_S, 3.0 * window_s)
         self.buf: deque = deque()
         self.raw_gait: deque = deque()     # (t, aire estimado sin votar)
-        self.tracker = RepriseTracker() if reprise else None
+        h = None if hoja is None else (_hoja(hoja) if isinstance(hoja, str) else hoja)
+        self.tracker = RepriseTracker(h) if reprise and h is not None and h.tiene_ruta else None
+        self._strides_cache: tuple | None = None
         self.last: dict = {}
 
     # ------------------------------------------------------------------ muestra de un paso
@@ -316,12 +356,14 @@ class LiveMetrics:
                 if HEEL_RANGE_DEG[0] <= a <= HEEL_RANGE_DEG[1]:      # fuera de lo físico: error de medida
                     hd_list.append(a)
         heel_down = float(np.mean(hd_list)) if hd_list else nan
+        left_h = np.array([-np.sin(h), np.cos(h), 0.0]) if np.isfinite(h) else None
         if (fwd is not None and good([_POLL, _NOSE], _ang_std(SEG_M["nasal"]))
                 and length_ok(X[_NOSE], X[_POLL], SEG_M["nasal"])):
             n = X[_NOSE] - X[_POLL]
             hnp = np.degrees(np.arctan2(n @ fwd, -n[2]))
         hand_ok = good([_LHAND, _W], POS_STD_M) and np.linalg.norm(X[_LHAND] - X[_W]) <= HAND_MAX_M
-        hand = X[_LHAND] - X[_W] if hand_ok else np.full(3, nan)
+        # en el marco del caballo (avance, izquierda, arriba): girar en una curva no es mover la mano
+        hand = _to_horse(X[_LHAND] - X[_W], fwd, left_h) if hand_ok and fwd is not None else np.full(3, nan)
         hand_var = std[_LHAND] ** 2 + std[_W] ** 2 if hand_ok else nan
         if pelvis is not None and good(hips + [_BACK], POS_STD_M):
             seat = pelvis[2] - X[_BACK, 2]
@@ -338,6 +380,100 @@ class LiveMetrics:
         # posición fiable del caballo (para seguir la reprise): la cruz triangulada
         xy_ok = bool(ok[_W] and src[_W] == SRC_TRIANGULATED and std[_W] <= XY_STD_M and np.isfinite(s["xy"]).all())
         s["xy_ok"] = xy_ok
+        # ---- ola 4 (ESPEC_AMATEUR §3.1): lateralidad del jinete, manos, codos, cuello, incurvación, rectitud ----
+        left = np.array([-np.sin(h), np.cos(h), 0.0]) if np.isfinite(h) else None
+        lat_lean = collapse = sh_rot = hand_h = hands_gap = hands_lvl = elbow_out = elbow_out_l = nan
+        poll_h = head_bend = body_dev = rider_off = hoof_edge = two_hands = nan
+        heel_rel = np.full(3, nan)
+        # Las métricas LATERALES (inclinación de lado, jinete descolocado) necesitan las dos caderas: con una sola, la
+        # "pelvis" es esa cadera, a media anchura (~16 cm) del centro, y el tronco sale ~16° inclinado de lado. Con 2
+        # cámaras una cadera de una sola vista es lo normal: era el origen de los «Hombros nivelados» y «Al centro de
+        # la silla» falsos del sintético de 2 cámaras y de la pista (verificación V11 y V12, ola 4)
+        both_hips = len(hips) == 2
+        if (left is not None and both_hips and good(hips + [_NECK], _ang_std(SEG_M["tronco"]))
+                and length_ok(X[_NECK], pelvis, SEG_M["tronco"])):
+            tr = X[_NECK] - pelvis
+            lat_lean = np.degrees(np.arctan2(tr @ left, tr[2]))          # + hacia la izquierda
+        sh_ok = good([_LSH, _RSH], _ang_std(SEG_M["hombros"])) and length_ok(X[_LSH], X[_RSH], SEG_M["hombros"])
+        hip_ok = (good([_LHIP, _RHIP], _ang_std(SEG_M["caderas"]))
+                  and length_ok(X[_LHIP], X[_RHIP], SEG_M["caderas"]))
+        if sh_ok and hip_ok:
+            def tilt(a, b):
+                d = X[a] - X[b]
+                return np.degrees(np.arctan2(d[2], np.hypot(d[0], d[1])))
+            collapse = tilt(_LSH, _RSH) - tilt(_LHIP, _RHIP)      # con signo: se promedia y luego se toma |·|
+        if sh_ok and fwd is not None:
+            v = X[_LSH] - X[_RSH]
+            sh_rot = np.degrees(np.arctan2(-(v @ fwd), v @ left))       # + girado a la izquierda (hombro izq. atrás)
+        if good([_LHAND, _W], POS_STD_M) and np.linalg.norm(X[_LHAND] - X[_W]) <= HAND_MAX_M:
+            hand_h = X[_LHAND, 2] - X[_W, 2]
+        if good([_LHAND, _RHAND], POS_STD_M):
+            hands_gap = float(np.linalg.norm(X[_LHAND] - X[_RHAND]))
+            hands_lvl = abs(X[_LHAND, 2] - X[_RHAND, 2])
+            two_hands = hands_gap
+        if left is not None:
+            outs = []
+            for el, sh, sg in ((_LELB, _LSH, 1.0), (_RELB, _RSH, -1.0)):
+                if good([el, sh], POS_STD_M):
+                    outs.append(sg * float((X[el] - X[sh]) @ left))
+                    if el == _LELB:
+                        elbow_out_l = outs[-1]
+            if outs:
+                elbow_out = max(outs)
+        heels_ok = [hj for hj in _HEEL if good([hj], POS_STD_M)]
+        # los dos talones a la vez: si uno falta a ratos, la media salta 16 cm de lado y parece movimiento
+        # respecto a la pelvis del jinete (no a la cruz): con la palanca corta, el error del rumbo no se convierte en
+        # un falso movimiento lateral del talón
+        if len(heels_ok) == 2 and pelvis is not None and len(hips) == 2 and good(hips, POS_STD_M) and fwd is not None:
+            heel_rel = _to_horse(X[heels_ok].mean(axis=0) - pelvis, fwd, left)
+        if good([_POLL, _W], POS_STD_M * 2):
+            poll_h = X[_POLL, 2] - X[_W, 2]
+        if good([_POLL, _W, _CROUP], _ang_std(SEG_M["cuello"])):
+            ax = (X[_W] - X[_CROUP])[:2]
+            nk = (X[_POLL] - X[_W])[:2]
+            if np.linalg.norm(ax) > 0.5 and np.linalg.norm(nk) > 0.3:
+                head_bend = np.degrees(np.arctan2(ax[0] * nk[1] - ax[1] * nk[0], ax @ nk))   # + cabeza a la izquierda
+        # rectitud: cruz y grupa trianguladas y la posición (de la que sale el rumbo) medida en la cruz triangulada,
+        # si la fusión lo dice: con la posición sacada del tronco o de una cámara, el rumbo se tuerce y parece que la
+        # grupa se sale de la línea (verificación V5, 12-11: 19° falsos a 1,2 m de la pista)
+        xy_src = st.meta.get("horse_xy_src") if isinstance(st.meta, dict) else None
+        if (good([_W, _CROUP], _ang_std(SEG_M["dorso"]), triang=True) and np.isfinite(h)
+                and xy_src in (None, "cruz_3d")):
+            ax = (X[_W] - X[_CROUP])[:2]
+            if np.linalg.norm(ax) > 0.6:
+                body_dev = np.degrees(np.angle(np.exp(1j * (np.arctan2(ax[1], ax[0]) - h))))
+        rider_off_sd = nan
+        # «Al centro de la silla» (V11): caderas, cruz, grupa y dorso triangulados, y el eje del caballo coherente: el
+        # dorso (bajo la silla) a menos de DORSO_EJE_M de la línea cruz-grupa. Con las 2 cámaras de la pista, la cruz o la
+        # grupa mal colocadas desplazan el eje y el jinete entero (caderas, cuello y rodillas) parece 0,2-0,3 m a un
+        # lado durante 0,5 s; entonces el dorso se sale de la línea 0,24-0,4 m (12-11, 275,8-276,3 s)
+        if both_hips and good(hips + [_W, _CROUP, _BACK], 0.05, triang=True):
+            ax = (X[_W] - X[_CROUP])[:2]
+            n = np.linalg.norm(ax)
+            lft = np.array([-ax[1], ax[0]]) / n if n > 0.6 else None
+            # sin el dorso fiable no se comprueba el eje y no se mide: con el dorso opcional, el falso de la pista
+            # vuelve (0,28 m a 276,1 s; en esos fotogramas el dorso no tiene dato)
+            if lft is not None and abs(float((X[_BACK, :2] - X[_CROUP, :2]) @ lft)) <= DORSO_EJE_M:
+                rider_off = float((pelvis[:2] - X[_CROUP, :2]) @ lft)
+                # incertidumbre (1 sigma, m) de la desviación, propagada de X_std: la pelvis entra entera; la grupa y
+                # la cruz, por el giro del eje, según dónde cae la pelvis entre las dos (a = 0 en la grupa, 1 en la
+                # cruz). El Coach sube el umbral con ella (V11)
+                a = float((pelvis[:2] - X[_CROUP, :2]) @ (ax / n)) / n
+                rider_off_sd = float(np.sqrt((std[_LHIP] ** 2 + std[_RHIP] ** 2) / 4 + (1 - a) ** 2 * std[_CROUP] ** 2
+                                             + a ** 2 * std[_W] ** 2))
+        hd_edge = [arena_edge_distance(X[j, :2]) for j in _HOOVES if good([j], 0.10)]
+        if len(hd_edge) >= 3:          # entrando por A: lo filtra el Coach (solo tras 3 s con los cascos dentro)
+            # el tercero más cerca de la valla: con los cuatro fuera se descalifica (Art. 19); se avisa cuando ya
+            # son tres los que la pisan. Con dos no: en un círculo de 20 m que toca la pista, los cascos de fuera
+            # van sobre la línea (sintético: hasta 12 cm fuera) y no es un error
+            hoof_edge = float(np.sort(hd_edge)[2])
+        # caballo entero (puntos fiables, σ ≤ 10 cm) para las métricas de figura de roca.metrics.lateral en ventana
+        hok = ok[:N_H] & (std[:N_H] <= 0.10)
+        s["H"] = np.where(hok[:, None], X[:N_H], nan)
+        s.update(lat_lean=lat_lean, collapse=collapse, sh_rot=sh_rot, hand_h=hand_h, hands_gap=hands_gap,
+                 hands_lvl=hands_lvl, elbow_out=elbow_out, elbow_out_l=elbow_out_l, heel_rel=heel_rel, poll_h=poll_h, head_bend=head_bend,
+                 body_dev=body_dev, rider_off=rider_off, rider_off_sd=rider_off_sd, hoof_edge=hoof_edge,
+                 two_hands=two_hands)
         s.update(lean=lean, head_drop=head_drop, leg_off=leg_off, heel=heel_down, hnp=hnp, hand=hand,
                  hand_var=hand_var, seat=seat, seat_var=seat_var, torso_z=torso_z, drop=drop, horiz=horiz)
         return s
@@ -429,7 +565,7 @@ class LiveMetrics:
         amp2 -= 2 * sd ** 2                       # E[a²+b²] del ruido puro
         return float(max(np.sqrt(max(amp2, 0.0)) - 2 * sd, 0.0))
 
-    def _hand_jitter(self, span_s: float) -> float | None:
+    def _hand_jitter(self, span_s: float, key: str = "hand") -> float | None:
         """Como posture.rider_posture (hand_jitter_m): paso bajo de 0,1 s menos la tendencia (aquí una recta en la
         ventana) y norma media. En vivo hay que protegerse de dos cosas:
           * ráfagas de error de la fusión (un punto mal triangulado unos frames): dispersión ROBUSTA (MAD) en vez
@@ -438,7 +574,7 @@ class LiveMetrics:
             frames consecutivos, donde casi solo hay ruido) y se descuenta lo que deja pasar el paso bajo. `X_std`
             no sirve para esto: el Kalman causal suele ser más optimista que su error real."""
         win = self._since(span_s)
-        H = np.array([s["hand"] for s in win], float)
+        H = np.array([s[key] for s in win], float)
         okm = np.isfinite(H).all(axis=1)
         if okm.sum() < MIN_FRAC * self._n(span_s) or okm.sum() < 8:
             return None
@@ -456,6 +592,140 @@ class LiveMetrics:
         var_noise = float(np.sum(mad_var(np.diff(res, axis=0)))) / 2.0     # var(Δ) = 2σ² para ruido blanco
         var_sig = max(var_tot - var_noise / k, 0.0)
         return float(np.sqrt(var_sig) * np.sqrt(8 / (3 * np.pi)))   # norma media ≈ 0,92·RMS (3 ejes gaussianos)
+
+    def frac(self, key: str, span_s: float) -> float:
+        """Fracción de los estados de los últimos `span_s` con el dato `key` fiable (verificación F12: la persistencia
+        de un aviso no puede apoyarse en unos pocos estados buenos entre muchos malos)."""
+        if not self.buf:
+            return 0.0
+        win = self._since(span_s)
+        n = max(self._n(span_s), len(win), 1)
+        return float(sum(1 for s in win if np.all(np.isfinite(s[key]))) / n)
+
+    def _turn_rate(self, span_s: float = 1.0) -> float | None:
+        """Giro del caballo (°/s, + a la izquierda) en el último `span_s`, del rumbo."""
+        win = [s for s in self._since(span_s) if np.isfinite(s["heading"])]
+        if len(win) < MIN_FRAC * self._n(span_s) or len(win) < 3:
+            return None
+        t = np.array([s["t"] for s in win])
+        hd = np.unwrap([s["heading"] for s in win])
+        if t[-1] - t[0] < 0.5 * span_s:
+            return None
+        return float(np.degrees(hd[-1] - hd[0]) / (t[-1] - t[0]))
+
+    def _asymmetry(self, span_s: float, f_hz: float) -> float | None:
+        """Irregularidad del trote (%): amplitud del movimiento vertical del tronco a la MITAD de su frecuencia (la del
+        tranco) respecto a la de su frecuencia. Al trote las dos diagonales suben y bajan igual: sin componente a f/2.
+        Si una media zancada es más larga o más alta que la otra (pérdida de ritmo, cojera), aparece f/2. Es un
+        ajuste seno/coseno (como el rebote del asiento): reacciona en ~1 s y el ruido casi no cuela."""
+        v = self._vertical(span_s)
+        if v is None or not np.isfinite(f_hz) or f_hz <= 0:
+            return None
+        t, z = v
+        if len(t) < 8:
+            return None
+        tt = t - t[0]
+
+        def amp(f):
+            w = 2 * np.pi * f * tt
+            A = np.column_stack([np.cos(w), np.sin(w), np.ones_like(tt), tt])
+            c, *_ = np.linalg.lstsq(A, z, rcond=None)
+            return float(np.hypot(c[0], c[1]))
+        # referencia: la amplitud total del movimiento (no la del ajuste a f, que baja si f está algo desviada)
+        zd = z - np.polyval(np.polyfit(tt, z, 1), tt)
+        a1 = float(np.sqrt(2) * np.std(zd))
+        if a1 < TROT_BOB_M * 0.5:
+            return None
+        return float(100 * amp(f_hz / 2) / a1)
+
+    def _irregularity(self, span_s: float, f_hz: float) -> float | None:
+        """Irregularidad del ritmo (%): variación robusta (MAD) de los intervalos entre máximos sucesivos del movimiento
+        vertical del tronco, a la frecuencia del aire. Un caballo regular sube y baja con intervalos iguales; la
+        cojera o la pérdida de ritmo los alterna largo/corto (USDF, IRREGULAR)."""
+        v = self._vertical(span_s)
+        if v is None or not np.isfinite(f_hz) or f_hz <= 0:
+            return None
+        t, z = v
+        tg = np.arange(t[0], t[-1] + 1e-9, 1.0 / self.rate)
+        if len(tg) < 10:
+            return None
+        zg = np.interp(tg, t, z)
+        zg = uniform_filter1d(zg, max(1, int(0.08 * self.rate)))
+        zg = zg - uniform_filter1d(zg, max(3, int(round(self.rate / f_hz))))     # quita la deriva (un periodo)
+        # cruces por cero hacia arriba, interpolados: uno por periodo del movimiento vertical
+        up = np.where((zg[:-1] < 0) & (zg[1:] >= 0))[0]
+        tc = tg[up] + (tg[up + 1] - tg[up]) * (-zg[up] / (zg[up + 1] - zg[up] + 1e-12))
+        per = 1.0 / f_hz
+        keep = [tc[0]] if len(tc) else []
+        for x in tc[1:]:
+            if x - keep[-1] > 0.6 * per:          # cruces espurios por ruido dentro de un mismo periodo
+                keep.append(x)
+        iv = np.diff(keep)
+        if len(iv) < 5:
+            return None
+        # diferencias entre intervalos consecutivos (no la dispersión de todos): el cambio lento de tempo en una
+        # esquina o en una transición no cuenta; la alternancia largo/corto, sí
+        dv = np.diff(iv)
+        return float(100 * 1.4826 * np.median(np.abs(dv)) / np.sqrt(2) / np.median(iv))
+
+    # ------------------------------------------------------------------ figura y galope (roca.metrics.lateral)
+    def horse_window(self, span_s: float) -> tuple[np.ndarray, np.ndarray] | None:
+        """(t, H) del caballo en los últimos `span_s` en una rejilla regular, con los huecos cortos interpolados. None si
+        el tronco (cruz, dorso, grupa, pecho) no está en el 80 % de la ventana."""
+        win = self._since(span_s)
+        if len(win) < 8:
+            return None
+        t = np.array([s["t"] for s in win])
+        H = np.array([s["H"] for s in win])                 # (n, 26, 3)
+        torso = [_W, _BACK, _CROUP, hidx("chest")]
+        if np.isfinite(H[:, torso, 0]).all(axis=1).mean() < 0.8 or t[-1] - t[0] < 0.6 * span_s:
+            return None
+        tg = np.arange(t[0], t[-1] + 1e-9, 1.0 / self.rate)
+        out = np.full((len(tg), H.shape[1], 3), np.nan)
+        for j in range(H.shape[1]):
+            okj = np.isfinite(H[:, j, 0])
+            if okj.sum() >= 0.5 * len(t):
+                for d in range(3):
+                    out[:, j, d] = np.interp(tg, t[okj], H[okj, j, d])
+        return tg, out
+
+    def ejes_window(self, span_s: float):
+        """`roca.metrics.lateral.ejes` (rumbo del cuerpo, del avance y del cuello) sobre la ventana: (t, H, E)."""
+        hw = self.horse_window(span_s)
+        if hw is None:
+            return None
+        from ..metrics import lateral
+        t, H = hw
+        if len(t) < int(1.0 * self.rate) + 2:      # savgol de 1 s en kinematics.horse_frame
+            return None
+        return t, H, lateral.ejes(H, self.rate)
+
+    def strides(self, span_s: float = 3.0) -> list[dict] | None:
+        """Trancos de la ventana con su aire y mano de galope (`gait.detect_contacts` + `classify_strides`, los del
+        análisis de después) y sus instantes absolutos. Se recalcula cada 0,2 s."""
+        if self.buf and self._strides_cache is not None and self.buf[-1]["t"] - self._strides_cache[0] < 0.2:
+            return self._strides_cache[1]
+        res = None
+        ew = self.ejes_window(span_s)
+        if ew is not None:
+            from ..metrics.gait import classify_strides, detect_contacts
+            t, H, E = ew
+            hooves = [hidx(f"{leg}_hoof") for leg in ("LF", "RF", "LH", "RH")]
+            if np.isfinite(H[:, hooves, 2]).all():
+                st = classify_strides(detect_contacts(H, self.rate), E["speed"], self.rate)
+                res = [{**x, "t0": float(t[x["f0"]]), "t1": float(t[min(x["f1"], len(t) - 1)])} for x in st]
+        self._strides_cache = (self.buf[-1]["t"] if self.buf else 0.0, res)
+        return res
+
+    def lead(self, span_s: float = 3.0, n_last: int = 2) -> tuple[str | None, list]:
+        """Mano del galope ("canter_L"/"canter_R") de los últimos `n_last` trancos de galope clasificados, si
+        coinciden; y la lista de trancos."""
+        st = self.strides(span_s) or []
+        can = [x for x in st if x["gait"].startswith("canter")]
+        last = can[-n_last:]
+        if len(last) < n_last or len({x["gait"] for x in last}) != 1:
+            return None, st
+        return last[-1]["gait"], st
 
     def _track_speed(self, span_s: float = 1.0) -> float | None:
         """Velocidad (m/s) comprobada con la trayectoria: desplazamiento de las posiciones fiables (cruz triangulada)
@@ -543,6 +813,8 @@ class LiveMetrics:
             a = self._lockin_amp("seat", "seat_var", fq[0], 1.5 * W)
             seat = None if a is None else 100 * a
         hj = self._hand_jitter(1.5 * W)
+        lj = self._hand_jitter(W, key="heel_rel")       # 2 s: la pierna del sintético es rígida, sin vaivén propio
+        irr = self._asymmetry(IRREG_S, fq[0]) if fq is not None and gait == "trot" else None
         circ = self._circle()
         out = {
             "t": s["t"],
@@ -561,6 +833,25 @@ class LiveMetrics:
             "circle_diam_m": None if circ is None else float(circ[0]),
             "circle_turn_deg": None if circ is None else float(circ[1]),
             "circle_center": None if circ is None else [float(circ[3][0]), float(circ[3][1])],
+            "rider_lat_lean_deg": self._mean("lat_lean", POSTURE_S),
+            "rider_collapse_deg": _abs(self._mean("collapse", POSTURE_S)),
+            "rider_shoulder_rot_deg": self._mean("sh_rot", POSTURE_S),
+            "hand_height_m": self._mean("hand_h", POSTURE_S),
+            "hands_gap_m": self._mean("hands_gap", POSTURE_S),
+            "hands_level_m": self._mean("hands_lvl", POSTURE_S),
+            "rhand_lhand_m": self._mean("two_hands", TWO_HANDS_S),
+            "elbow_out_m": self._mean("elbow_out", POSTURE_S),
+            # solo el codo izquierdo (el de las riendas a una mano: la derecha puede ir suelta o en el muslo)
+            "elbow_out_left_m": self._mean("elbow_out_l", POSTURE_S),
+            "leg_jitter_cm": None if lj is None else 100 * lj,
+            "poll_height_m": self._mean("poll_h", POSTURE_S),
+            "head_bend_deg": self._mean("head_bend", POSTURE_S),
+            "body_dev_deg": self._mean("body_dev", POSTURE_S),
+            "rider_lat_off_m": self._mean("rider_off", POSTURE_S),
+            "rider_lat_off_sd_m": self._mean("rider_off_sd", POSTURE_S),
+            "hoof_edge_m": self._mean("hoof_edge", EDGE_S),
+            "irregularity_pct": irr,
+            "turn_rate_dps": self._turn_rate(),
             "rider_drop_m": self._mean("drop", 1.0),
             "rider_horiz_m": self._mean("horiz", 1.0),
             "track_dist_m": track_distance(s["xy"]) if np.isfinite(s["xy"]).all() else None,

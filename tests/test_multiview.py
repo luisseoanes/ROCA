@@ -243,11 +243,14 @@ def ride():
 def _score(H, R):
     from roca.offline.analysis import analyze
     from roca.offline.scoring import score
-    an = analyze(H, R, FPS)
+    from roca.reglas import CATEGORIA_COMPAT
+    an = analyze(H, R, FPS, categoria=CATEGORIA_COMPAT)   # sintético de alevines
     return an, score(an)
 
 
-def test_fall_eliminates_with_explanation(ride):
+def test_fall_disqualifies_with_explanation(ride):
+    """Caída del jinete: DESCALIFICACIÓN (Art. 19, pág. 24 y pág. 29 del Reglamento ET 2026). Antes este test pedía
+    "eliminación" citando a la FEI; la eliminación es solo por maltrato y mal comportamiento (Art. 19, pág. 25)."""
     H, R = ride["horse"], ride["rider"].copy()
     f = int(60 * FPS)
     left = np.array([0.0, 1.5, 0.0])
@@ -255,7 +258,9 @@ def test_fall_eliminates_with_explanation(ride):
     an, sc = _score(H, R)
     falls = [e for e in an["events"]["fall"] if e["kind"] == "fall"]
     assert falls and abs(falls[0]["f0"] - f) < FPS
-    assert sc["eliminated"] and "Caída" in sc["elimination"][0]["reason"] and "eliminación" in sc["elimination"][0]["rule"]
+    dq = [d for d in sc["disqualification_events"] if d["kind"] == "caida"]
+    assert sc["disqualified"] and not sc["eliminated"]
+    assert dq and "Caída" in dq[0]["reason"] and "descalificación" in dq[0]["rule"] and "Art. 19" in dq[0]["rule"]
 
 
 def test_rider_lost_goes_to_review_not_elimination(ride):

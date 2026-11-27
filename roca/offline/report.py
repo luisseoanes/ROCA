@@ -18,7 +18,8 @@ import numpy as np
 from scipy.ndimage import uniform_filter1d
 
 from ..core import arena
-from .protocol import MOVEMENTS, TP
+from ..reglas import categoria as _categoria, hoja as _hoja
+from ..reglas.hojas.comun import TP
 from ..core.skeleton import HORSE_EDGES, HORSE_KP, RIDER_EDGES, RIDER_KP, edges_idx
 
 GAIT_CODE = {"halt": 0, "walk": 1, "trot": 2, "canter_L": 3, "canter_R": 4, "unknown": 5}
@@ -60,15 +61,21 @@ def _downsample(x, src_fps, dst_fps):
 
 def load_cues(path: str | Path) -> list[dict]:
     """Avisos dados en vivo (`emitidos` de cues.json) con el tiempo del informe: `t_informe` si lo trae (segundos
-    desde el primer frame reconstruido) y si no `t`."""
+    desde el primer frame reconstruido) y si no `t`. `tipo`: "aviso" o "refuerzo" («Bien» tras una corrección; ESPEC_AMATEUR
+    §3.4), con `corrige` = la frase corregida."""
     d = json.loads(Path(path).read_text(encoding="utf-8"))
     cues = []
     for c in d.get("emitidos", []):
         t = c.get("t_informe", c.get("t"))
         if t is None:
             continue
-        cues.append({"t": round(float(t), 2), "key": c.get("key"), "text": c.get("text"),
-                     "category": c.get("category"), "priority": c.get("priority")})
+        ev = c.get("evidence") or {}
+        tipo = c.get("tipo") or ev.get("tipo") or "aviso"
+        e = {"t": round(float(t), 2), "key": c.get("key"), "text": c.get("text"), "category": c.get("category"),
+             "priority": c.get("priority"), "tipo": tipo}
+        if tipo == "refuerzo" and ev.get("corrige"):
+            e["corrige"] = ev["corrige"]
+        cues.append(e)
     return cues
 
 
@@ -89,7 +96,10 @@ def build_report(out: dict, meta: dict | None = None, cues: list[dict] | None = 
     sfps = 5.0
     lab = np.array([GAIT_CODE.get(str(g), 5) for g in ser["labels"]])
     expected = []
-    for mv in MOVEMENTS:
+    # hoja y categoría del análisis (senior iniciados si no lo dice); la sesión libre no tiene figuras teóricas
+    cat = _categoria(an.get("categoria"))
+    # (una categoría sin hoja digitalizada solo llega aquí como sesión libre: no se busca su hoja)
+    for mv in ([] if an.get("free") else _hoja(an.get("hoja") or cat.hoja).movimientos):
         for ck in mv.checks:
             if ck["type"] == "circle":
                 expected.append({"type": "circle", "mov": mv.n, "center": list(ck["center"]), "r": ck["diameter"] / 2})
@@ -122,14 +132,15 @@ def build_report(out: dict, meta: dict | None = None, cues: list[dict] | None = 
     report = {
         "meta": {
             "title": "Informe de prueba de doma",
-            "test": "Prueba de doma — Jinetes alevines (RFHE 2026, Anexo II)",
+            "test": f"Prueba de doma — {cat.nombre} (RFHE 2026, Anexo II)",
+            "categoria": cat.clave, "categoria_nombre": cat.nombre, "riendas": cat.riendas,
             "rider": "Binomio de demostración",
             "horse": "Caballo sintético (PoC)",
             "synthetic": True,
             "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
             "fps": fps, "duration_s": an["duration_s"], "n_cams": len(cams),
             **(meta or {}),
-            **({"test": "Sesión libre (no se ha reconocido la reprise): sin nota", "free": True}
+            **({"test": f"Sesión libre ({cat.nombre}; no se ha reconocido la reprise): sin nota", "free": True}
                if an.get("free") else {}),
         },
         "score": sc,
@@ -143,6 +154,7 @@ def build_report(out: dict, meta: dict | None = None, cues: list[dict] | None = 
         "arena": {"letters": arena.LETTERS, "track": TP, "length": arena.LENGTH, "width": arena.WIDTH},
         "expected": expected,
         "cues": cues,
+        "plan": None,
         "series": {
             "fps": sfps,
             "hnp": _downsample(_smooth(ser["hnp"], fps, 1.0), fps, sfps).round(1),
@@ -152,7 +164,21 @@ def build_report(out: dict, meta: dict | None = None, cues: list[dict] | None = 
             "xy": _downsample(ser["xy"], fps, sfps).round(2),
         },
     }
+    report["meta"].setdefault("session_path", out.get("cfg_path"))
+    report["plan"] = _plan(report, cues, out)
     return _clean(report)
+
+
+def _plan(report: dict, cues: list[dict], out: dict) -> dict:
+    """Plan de entrenamiento (roca/offline/plan.py) con las sesiones anteriores del mismo binomio."""
+    from .plan import SUMMARY_NAME, find_history, training_plan
+    roots = [Path(__file__).resolve().parents[2] / "sesiones"]
+    if out.get("cfg_path"):
+        roots.append(Path(out["cfg_path"]).resolve().parent.parent)
+    own = Path(out["work_dir"]) / SUMMARY_NAME if out.get("work_dir") else None
+    meta = report["meta"]
+    hist = find_history(meta.get("rider"), meta.get("horse"), roots, exclude=own)
+    return training_plan(_clean(report), cues, hist)
 
 
 def build_motion(out: dict, dst_fps: float = 25.0) -> dict:
@@ -183,4 +209,7 @@ def write_web_data(out: dict, web_dir: str | Path, meta: dict | None = None,
     p1.write_text("window.ROCA_REPORT = " + json.dumps(rep, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
     p2.write_text("window.ROCA_MOTION = " + json.dumps(mot, separators=(",", ":")) + ";\n", encoding="utf-8")
     (d / "report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    if out.get("work_dir") and not rep["meta"].get("synthetic"):
+        from .plan import write_summary          # para la evolución del binomio en las próximas sesiones
+        write_summary(out["work_dir"], rep, rep.get("cues") or [])
     return p1, p2

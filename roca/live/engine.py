@@ -284,8 +284,10 @@ class LiveEngine:
         self.coach_s.append(time.perf_counter() - c0)
         for cue in cues:
             lat_cue = (cue.t_wall - st.t_wall) if has_dets and cue.t_wall else None
+            # tipo: "aviso" o "refuerzo" («Bien» cuando la corrección ha funcionado, ESPEC_AMATEUR §3.4)
             rec = {"t": float(cue.t), "key": cue.key, "text": cue.text, "priority": int(cue.priority),
-                   "category": cue.category, "evidence": cue.evidence, "latencia_s": lat_cue,
+                   "category": cue.category, "tipo": (cue.evidence or {}).get("tipo", "aviso"),
+                   "evidence": cue.evidence, "latencia_s": lat_cue,
                    "t_wall_s": cue.t_wall - self.t_start if cue.t_wall else None}
             if self.report_offset_s is not None:
                 rec["t_informe"] = float(cue.t) - self.report_offset_s
@@ -476,7 +478,8 @@ class LiveEngine:
             if "voz" not in rec:
                 rec["voz"] = said_at.get(k) or {}
         coach_log = getattr(self.coach, "log", None) or []
-        cues = {"emitidos": self.emitted,
+        n_ref = sum(1 for r in self.emitted if r.get("tipo") == "refuerzo")
+        cues = {"emitidos": self.emitted, "n_avisos": len(self.emitted) - n_ref, "n_refuerzos": n_ref,
                 "descartados": [e for e in coach_log if not e.get("emitido")],
                 "voz_descartados": dropped_all,
                 "reloj": {"fps": self.fps, "report_offset_s": self.report_offset_s,

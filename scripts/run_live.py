@@ -38,6 +38,22 @@ except Exception:
 
 import numpy as np  # noqa: E402
 
+from roca.reglas import CATEGORIA_POR_DEFECTO, CATEGORIAS  # noqa: E402
+from roca.offline.analysis import tiene_hoja  # noqa: E402
+
+# --categoria solo ofrece las categorías con hoja digitalizada (VERIFICACION V2): con las demás no hay reprise que
+# seguir ni nota, y el 3D de después sale como sesión libre
+CATEGORIAS_CON_HOJA = sorted(c for c in CATEGORIAS if tiene_hoja(c))
+CATEGORIAS_SIN_HOJA = sorted(c for c in CATEGORIAS if c not in CATEGORIAS_CON_HOJA)
+
+LINEA_BASE = "linea_base.json"
+# Deriva entre el primer y el último frame (por ajuste lineal de t frente al número de frame, robusto al jitter de
+# lectura) a partir de la cual `--remuestrear auto` remuestrea: 1 frame. Con una deriva lineal, el error medio de
+# sincronía en la sesión es la mitad de la final, ½ frame (17 ms a 30 fps): la misma precisión que se aceptó al
+# sincronizar a mano la sesión del 12-11 (LEEME). El Recorder usa ½ frame entre el primer y el último `t`, que con el
+# jitter de lectura salta casi siempre (VERIFICACION F13: 18 ms en 12 s). Los frames perdidos remuestrean siempre.
+DRIFT_RESAMPLE_FRAMES = 1.0
+
 
 def log(*a):
     print(*a, flush=True)
@@ -67,8 +83,24 @@ def parse_args(argv=None):
     ap.add_argument("--sin-3d", action="store_true", help="no lanzar el 3D completo al terminar")
     ap.add_argument("--esperar-3d", action="store_true",
                     help="esperar a que termine el 3D y decir si ha dejado reconstrucción e informe")
-    ap.add_argument("--sin-reprise", action="store_true",
-                    help="clase libre: el Coach no sigue la hoja de la reprise (sin avisos de figura ni de ejercicio)")
+    ap.add_argument("--sin-reprise", action="store_true", help="lo mismo que --modo libre (compatibilidad)")
+    ap.add_argument("--categoria", default=None, choices=CATEGORIAS_CON_HOJA,
+                    help="categoría (Art. 17): riendas y hoja. Por defecto la de session.json o senior_iniciados. "
+                         "Sin hoja todavía (no se ofrecen): " + ", ".join(CATEGORIAS_SIN_HOJA))
+    ap.add_argument("--modo", default=None, choices=("libre", "reprise", "foco"),
+                    help="libre (por defecto): postura, aire y figura sin hoja; reprise: sigue la hoja de la "
+                         "categoría; foco: solo las áreas de --foco y la seguridad")
+    ap.add_argument("--nivel", default="medio", choices=("inicio", "medio", "avanzado"),
+                    help="tolerancia de los avisos: inicio = menos avisos (como mucho 1 cada 8 s); avanzado = como la nota")
+    ap.add_argument("--foco", nargs="+", default=None, metavar="AREA",
+                    help="1-3 áreas para --modo foco (tronco, manos, pierna, mirada, asiento, contacto, aire, ritmo, "
+                         "figura, rectitud, incurvacion) o categorías (jinete, caballo)")
+    ap.add_argument("--jinete", default=None, help="nombre del jinete (session.json y evolución del binomio)")
+    ap.add_argument("--nombre-caballo", default=None,
+                    help="nombre del caballo (session.json, línea base y evolución del binomio)")
+    ap.add_argument("--linea-base", default=None,
+                    help="json de línea base del caballo; por defecto, la de la última sesión del mismo caballo "
+                         "(linea_base.json en sesiones/), y si no hay, se aprende en los 2 primeros minutos")
     ap.add_argument("--remuestrear", choices=("auto", "si", "no"), default="auto",
                     help="al terminar, pasar los vídeos grabados a fps constantes en una rejilla común (auto: solo si "
                          "alguna cámara se ha desviado o ha perdido frames)")
@@ -80,6 +112,15 @@ def parse_args(argv=None):
     ap.add_argument("--fusion-hz", type=float, default=25.0)
     ap.add_argument("--max-s", type=float, default=None, help="parar tras N segundos de reloj de pared")
     a = ap.parse_args(argv)
+    if a.sin_reprise:
+        if a.modo not in (None, "libre"):
+            ap.error("--sin-reprise es --modo libre: no va con --modo " + a.modo)
+        a.modo = "libre"
+    a.modo = a.modo or "libre"          # ESPEC_AMATEUR §3.3: libre por defecto en entrenamiento
+    if a.modo == "foco" and not a.foco:
+        ap.error("--modo foco necesita --foco <áreas> (1-3)")
+    if a.foco and not 1 <= len(a.foco) <= 3:
+        ap.error("--foco: entre 1 y 3 áreas")
     if a.replay is not None and a.camaras:
         ap.error("--replay y --camaras no van juntos")
     if a.replay is None and not a.camaras:
@@ -106,6 +147,66 @@ def build_speaker(a):
     if url:
         log(f"Página del jinete: {url}")
     return sp
+
+
+def build_coach(fps, a, categoria: str, horse: str | None, out: Path, search_roots: list[Path]):
+    """Coach con modo, nivel, foco, categoría y línea base del caballo (ESPEC_AMATEUR §3.3)."""
+    from roca.live.coach import Coach
+    lb, origen = load_linea_base(a.linea_base, horse, search_roots)
+    if lb:
+        log(f"Línea base del caballo: {origen}")
+    else:
+        log("Línea base del caballo: se aprende en los 2 primeros minutos"
+            + ("" if horse else " (sin --nombre-caballo no se reutiliza entre sesiones)"))
+    if not tiene_hoja(categoria):        # p. ej. la categoría viene de un session.json antiguo
+        log(f"AVISO: la categoría {categoria} no tiene hoja digitalizada: avisos sin hoja y 3D de después como "
+            "sesión libre, sin nota")
+    co = Coach(fps, modo=a.modo, nivel=a.nivel, foco=a.foco, categoria=categoria, linea_base=lb)
+    log(f"Avisos: modo {a.modo}, nivel {a.nivel}" + (f", foco {', '.join(a.foco)}" if a.foco else "")
+        + f", categoría {CATEGORIAS[categoria].nombre} ({CATEGORIAS[categoria].riendas.replace('_', ' ')})")
+    return co
+
+
+def _norm(s) -> str:
+    return " ".join(str(s or "").split()).casefold()
+
+
+def load_linea_base(path: str | None, horse: str | None, roots: list[Path]) -> tuple[dict | None, str]:
+    """Línea base {aire: {"freq_hz", "speed_ms", ...}}: la de `path` o, si no, la más reciente de otra sesión del
+    mismo caballo (`linea_base.json` con el mismo "caballo"). Se marca su origen para que el Coach no la reaprenda."""
+    cands = []
+    if path:
+        cands = [Path(path)]
+    elif _norm(horse):
+        for r in roots:
+            if Path(r).is_dir():
+                cands += [p for p in Path(r).rglob(LINEA_BASE)]
+        cands.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in cands:
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not path and _norm(d.get("caballo")) != _norm(horse):
+            continue
+        lb = d.get("linea_base") or {}
+        if not lb:
+            continue
+        origen = f"{p} ({d.get('fecha', '?')})"
+        return {g: {**v, "origen": f"anterior:{d.get('fecha', '?')}"} for g, v in lb.items()}, origen
+    return None, ""
+
+
+def save_linea_base(coach, horse: str | None, dests: list[Path]) -> None:
+    lb = coach.linea_base() if hasattr(coach, "linea_base") else {}
+    if not lb:
+        log("Línea base del caballo: no se ha podido aprender (pocos datos de aire estable)")
+        return
+    d = {"caballo": horse or "", "fecha": dt.datetime.now().isoformat(timespec="seconds"), "linea_base": lb}
+    for dst in dests:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(json.dumps(_jsonable(d), ensure_ascii=False, indent=1), encoding="utf-8")
+    log(f"Línea base guardada: {', '.join(str(x) for x in dests)} ({', '.join(sorted(lb))})")
 
 
 def build_dets(n, fps, a):
@@ -196,7 +297,9 @@ def run_replay(a):
     warm_up(dets, first_images(src.paths, first))
     sp = build_speaker(a)
     fu = Fusion(rig, dists, fps, thr_px=float(cfg.get("thr_px", 12.0)))
-    co = Coach(fps, reprise=not a.sin_reprise)
+    categoria = a.categoria or cfg.get("categoria") or CATEGORIA_POR_DEFECTO
+    horse = a.nombre_caballo or cfg.get("horse") or None
+    co = build_coach(fps, a, categoria, horse, out, [ROOT / "sesiones", session.parent])
     viewer = LiveViewer(names) if a.ver else None
     log(f"Salida: {out}   (Ctrl+C para parar)")
     try:
@@ -206,6 +309,7 @@ def run_replay(a):
         if viewer is not None:
             viewer.close()
     summary(res, out)
+    save_linea_base(co, horse, [out / LINEA_BASE])
     log(f"Informe 3D de esta sesión con los avisos: ROCA_CUES={out / 'cues.json'} "
         f"{sys.executable} scripts/run_video.py {session}")
     return res
@@ -238,6 +342,21 @@ def _camera_rig(a):
         rig.append(cam)
         dists.append(D)
     return rig, dists, paths, list(names), cfg_extra
+
+
+def fit_drift_s(csv_path: str, fps: float) -> float | None:
+    """Deriva de una grabación: (duración real) − (duración a fps nominales), con la duración real sacada del ajuste
+    lineal de `t` frente al número de frame grabado (no del primer y último `t`, que llevan el jitter de lectura)."""
+    t = []
+    with open(csv_path, newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            if str(row.get("descartado", "0")) == "0":
+                t.append(float(row["t"]))
+    if len(t) < 3:
+        return None
+    k = np.arange(len(t))
+    slope = np.polyfit(k, np.asarray(t), 1)[0]
+    return float((slope - 1.0 / fps) * (len(t) - 1))
 
 
 def _first_t(csv_path: str) -> float | None:
@@ -278,7 +397,8 @@ def write_session(rec_dir: Path, info: dict, names, calib_paths, fps, cfg_extra)
             shutil.copy2(cp, dst)
         cams.append({"name": nm, "video": os.path.relpath(vid, rec_dir), "calibration": f"calib/{nm}.json",
                      "offset_frames": off})
-    cfg = {"rider": cfg_extra.get("rider", ""), "horse": cfg_extra.get("horse", ""), "cameras": cams,
+    cfg = {"rider": cfg_extra.get("rider", ""), "horse": cfg_extra.get("horse", ""),
+           "categoria": cfg_extra.get("categoria") or CATEGORIA_POR_DEFECTO, "cameras": cams,
            "sync": {"method": "offsets"}, "start_frame": 0, "stop_frame": None, "stride": 1,
            "min_conf": cfg_extra.get("min_conf", 0.4), "thr_px": cfg_extra.get("thr_px", 12),
            "smoother": cfg_extra.get("smoother", "butterworth"),
@@ -358,7 +478,11 @@ def run_cameras(a):
     warm_up(dets, [np.zeros((h, w, 3), np.uint8) for w, h in sizes])
     sp = build_speaker(a)
     fu = Fusion(rig, dists, a.fps)
-    co = Coach(a.fps, reprise=not a.sin_reprise)
+    categoria = a.categoria or cfg_extra.get("categoria") or CATEGORIA_POR_DEFECTO
+    horse = a.nombre_caballo or cfg_extra.get("horse") or None
+    cfg_extra = {**cfg_extra, "categoria": categoria, "horse": horse or "",
+                 "rider": a.jinete or cfg_extra.get("rider", "")}
+    co = build_coach(a.fps, a, categoria, horse, out, [ROOT / "sesiones", out.parent, rec_dir.parent])
     viewer = LiveViewer(names) if a.ver else None
     log(f"Salida: {out}   (Ctrl+C para parar)")
     try:
@@ -367,13 +491,22 @@ def run_cameras(a):
     finally:
         if viewer is not None:
             viewer.close()
-        t_rs = time.time()
-        info = rec.close(resample={"auto": None, "si": True, "no": False}[a.remuestrear])
+        info = rec.close(resample=False)
+    drift = [fit_drift_s(p, a.fps) for p in info["timestamps"]]
+    info["drift_fit_s"] = drift
+    info["needs_resample"] = [bool(dp > 0 or (d is not None and abs(d) > DRIFT_RESAMPLE_FRAMES / a.fps))
+                              for dp, d in zip(info["dropped"], drift)]
+    do_rs = {"auto": any(info["needs_resample"]), "si": True, "no": False}[a.remuestrear]
+    t_rs = time.time()
+    if do_rs:
+        info = {**info, **rec.close(resample=True), "drift_fit_s": drift, "needs_resample": info["needs_resample"]}
     log(f"Grabado: {', '.join(f'{n} {w} frames ({d} descartados)' for n, w, d in zip(names, info['written'], info['dropped']))}")
-    log(f"  fps medidos {[None if f is None else round(f, 2) for f in info['fps_measured']]}, deriva "
-        f"{[None if d is None else round(d, 3) for d in info['drift_s']]} s"
-        + (f"; remuestreado a {a.fps:g} fps constantes en {time.time() - t_rs:.0f} s" if info.get("videos_cfr") else ""))
+    log(f"  fps medidos {[None if f is None else round(f, 2) for f in info['fps_measured']]}, deriva (ajuste) "
+        f"{[None if d is None else round(d, 3) for d in drift]} s; umbral {1000 * DRIFT_RESAMPLE_FRAMES / a.fps:.0f} ms"
+        + (f"; remuestreado a {a.fps:g} fps constantes en {time.time() - t_rs:.0f} s" if info.get("videos_cfr")
+           else "; sin remuestrear"))
     summary(res, out)
+    save_linea_base(co, horse, [out / LINEA_BASE, rec_dir / "work" / LINEA_BASE])
     cues = out / "cues.json"
     try:
         sess, t_origin = write_session(rec_dir, info, names, calib_paths, a.fps, cfg_extra)
@@ -397,21 +530,29 @@ def run_cameras(a):
 
 
 def check_3d(p: subprocess.Popen, rec_dir: Path, out: Path) -> bool:
-    """Espera al 3D y dice qué ha dejado: reconstrucción, informe y si tiene nota o es de sesión libre."""
+    """Espera al 3D y dice qué ha dejado (reconstrucción, informe con nota, de sesión libre o mínimo) y por qué: el
+    aviso de `run_video.log` o, si ha fallado, su última línea (VERIFICACION F11)."""
     t0 = time.time()
     log("Esperando al 3D completo…")
     code = p.wait()
     npz = rec_dir / "work" / "reconstruction.npz"
     rep = out / "web" / "data" / "report.json"
     ok = code == 0 and npz.exists() and rep.exists()
+    lines = [x.strip() for x in (out / "run_video.log").read_text(encoding="utf-8", errors="replace").splitlines()
+             if x.strip()] if (out / "run_video.log").exists() else []
     nota = ""
     if rep.exists():
         r = json.loads(rep.read_text(encoding="utf-8"))
-        nota = ("sesión libre, sin nota" if r["meta"].get("free") else f"nota {r['score'].get('percent')} %") + \
-            f", {len(r.get('cues', []))} avisos en la línea de tiempo"
+        sc = r.get("score", {})
+        kind = ("informe mínimo, sin datos 3D suficientes" if sc.get("empty") else
+                "sesión libre, sin nota" if r["meta"].get("free") else f"nota {sc.get('percent')} %")
+        plan = r.get("plan") or {}
+        nota = (f"{kind}, {len(r.get('cues', []))} avisos en la línea de tiempo, "
+                f"{len(plan.get('prioridades', []))} prioridades en el plan")
+    motivo = next((x for x in reversed(lines) if "AVISO" in x), None) if ok else (lines[-1] if lines else "sin registro")
     log(f"3D {'terminado' if ok else 'con PROBLEMAS'} en {time.time() - t0:.0f} s (código {code}): reconstrucción "
         f"{'sí' if npz.exists() else 'NO'} ({npz}), informe {'sí' if rep.exists() else 'NO'} ({out / 'web' / 'index.html'})"
-        + (f"; {nota}" if nota else "") + f". Registro: {out / 'run_video.log'}")
+        + (f"; {nota}" if nota else "") + (f". Motivo: {motivo}" if motivo else "") + f". Registro: {out / 'run_video.log'}")
     return ok
 
 
@@ -432,7 +573,8 @@ def summary(res, out):
         + (f"  (sonido, estimado: p95 {ms(extra)})" if extra is not None else ""))
     cues = json.loads((out / "cues.json").read_text(encoding="utf-8"))
     for c in cues["emitidos"]:
-        log(f"  {c['t']:8.2f} s  «{c['text']}»  ({c['key']}, {c['category']}, latencia {ms(c.get('latencia_s'))})")
+        log(f"  {c['t']:8.2f} s  {'refuerzo' if c.get('tipo') == 'refuerzo' else 'aviso   '}  «{c['text']}»  "
+            f"({c['key']}, {c['category']}, latencia {ms(c.get('latencia_s'))})")
     log(f"Ficheros: {out / 'live_log.jsonl'}, {out / 'cues.json'}, {out / 'latencias.json'}")
 
 

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROCA · Informe de avances · Noviembre 2026</title>
+<style>
+@page { size: A4; margin: 18mm 16mm 20mm; }
+* { box-sizing: border-box; }
+body { font-family: "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif; color: #232320; font-size: 9.7pt; line-height: 1.45; margin: 0; }
+h1 { font-size: 24pt; margin: 0 0 2mm; letter-spacing: -0.3px; }
+h2 { font-size: 14.5pt; margin: 6mm 0 3mm; padding-bottom: 1.5mm; border-bottom: 1.5px solid #2a78d6; }
+h3 { font-size: 11pt; margin: 5mm 0 1.5mm; }
+p { margin: 1.5mm 0 2.5mm; }
+ul { margin: 1mm 0 3mm; padding-left: 5mm; }
+li { margin: 1mm 0; }
+.muted { color: #6b6a66; }
+.small { font-size: 8.8pt; }
+.cover { padding-top: 6mm; }
+.brand { display: flex; align-items: center; gap: 3mm; margin-bottom: 10mm; }
+.logo { width: 11mm; height: 11mm; border-radius: 2.5mm; background: #2a78d6; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 14pt; }
+.brand b { font-size: 13pt; letter-spacing: 1.5px; }
+.subtitle { font-size: 12.5pt; color: #4a4945; margin: 0 0 8mm; }
+.meta { font-size: 9pt; color: #6b6a66; margin-bottom: 8mm; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 4mm 0 5mm; }
+.kpi { background: #f4f3ef; border-radius: 2mm; padding: 3mm; }
+.kpi b { display: block; font-size: 15pt; color: #0b0b0b; line-height: 1.2; }
+.kpi span { font-size: 8.3pt; color: #52514e; }
+.callout { background: #eef4fc; border-left: 3px solid #2a78d6; padding: 3mm 4mm; border-radius: 1mm; margin: 3mm 0 4mm; page-break-inside: avoid; }
+.warn { background: #fdf4e6; border-left-color: #eda100; }
+.ok { background: #edf6ee; border-left-color: #2f8a3b; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9pt; }
+tr { page-break-inside: avoid; }
+th { text-align: left; background: #f1f0ec; color: #3d3c39; font-weight: 600; padding: 2mm 2.2mm; border-bottom: 1px solid #c3c2b7; }
+td { padding: 1.8mm 2.2mm; border-bottom: 1px solid #e1e0d9; vertical-align: top; }
+td.n { white-space: nowrap; font-weight: 600; }
+figure { margin: 3mm 0 4mm; page-break-inside: avoid; }
+figure img { width: 100%; border: 1px solid #e1e0d9; border-radius: 2mm; }
+figcaption { font-size: 8.4pt; color: #5a5955; margin-top: 1.5mm; }
+.grid2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 5mm; align-items: start; }
+.steps { counter-reset: s; list-style: none; padding: 0; }
+.steps li { counter-increment: s; position: relative; padding-left: 9mm; margin: 2.5mm 0; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0.2mm; width: 6mm; height: 6mm; border-radius: 50%; background: #2a78d6; color: #fff; font-weight: 700; font-size: 8.5pt; display: grid; place-items: center; }
+.pb { page-break-before: always; }
+.tag { display: inline-block; font-size: 7.8pt; font-weight: 600; padding: 0.4mm 1.8mm; border-radius: 1mm; background: #e7eefb; color: #1f5fae; margin-left: 1mm; vertical-align: 1px; }
+.tag.semana { background: #edf6ee; color: #2a6b33; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="brand"><div class="logo">R</div><b>ROCA</b></div>
+  <h1>Informe de avances</h1>
+  <p class="subtitle">Noviembre 2026 · Análisis de doma con cámaras y correcciones por voz en tiempo real</p>
+  <p class="meta">27 de noviembre de 2026 · Equitación de Trabajo (reglamento RFHE 2026) · Jinetes amateurs adultos (categorías senior)</p>
+
+  <div class="kpis">
+    <div class="kpi"><b>2 carriles</b><span>Avisos en vivo mientras se graba + análisis 3D completo al terminar</span></div>
+    <div class="kpi"><b>51</b><span>correcciones distintas por voz, cada una con su fuente (FEI, USDF, reglamento)</span></div>
+    <div class="kpi"><b>&lt; 1 s</b><span>de la imagen a la voz en el oído del jinete (estimado)</span></div>
+    <div class="kpi"><b>172</b><span>pruebas automáticas que se ejecutan en cada cambio, todas en verde</span></div>
+  </div>
+
+  <div class="callout ok">
+    <b>Resumen.</b> Este mes ROCA ha pasado de analizar vídeos grabados a acompañar al jinete en el momento.
+    <ul>
+      <li>Mientras se graba, el sistema sigue al caballo y al jinete con varias cámaras y le dice por voz la corrección más importante.</li>
+      <li>Al terminar la clase, procesa todo en 3D para el informe.</li>
+      <li>Las reglas siguen el reglamento de Equitación de Trabajo 2026, y los avisos están pensados para jinetes amateurs adultos.</li>
+    </ul>
+    Lo que falta para terminar depende de la <b>instalación de cámaras en la pista</b> y de la <b>validación con personas de doma</b>.
+  </div>
+
+  <h2>Cómo funciona</h2>
+  <table>
+    <tr><th style="width:24%"></th><th>En vivo (durante la clase)</th><th>Después (al terminar)</th></tr>
+    <tr><td class="n">Qué hace</td><td>Detecta caballo y jinete en cada cámara, triangula en 3D en el momento y decide qué corrección decir</td><td>Procesa todos los fotogramas con el máximo detalle: reconstrucción 3D, nota orientativa e informe web</td></tr>
+    <tr><td class="n">Cámaras</td><td>Varias a la vez. Si una no ve un punto, lo completan las demás; con una sola cámara, aun así sitúa al caballo en la pista</td><td>Todas, sincronizadas</td></tr>
+    <tr><td class="n">Salida</td><td>Una frase corta al oído del jinete: «Hombros atrás», «Prepara: en K, trote», «Bien, así»</td><td>Informe con la línea de tiempo de los avisos dados y un plan de entrenamiento</td></tr>
+  </table>
+</section>
+
+<section class="pb">
+  <h2>Lo que hemos hecho este mes</h2>
+
+  <h3>1. Análisis 3D de después</h3>
+  <ul>
+    <li><b>Funciona con vídeo real:</b> sincronización de las cámaras por el audio, calibración con las letras de la pista, detección del caballo y del jinete, triangulación 3D, métricas de doma, nota orientativa e informe web.</li>
+    <li><b>Validado con datos de referencia:</b> con el conjunto público PFERD (captura de movimiento real), 1,5 cm de error 3D con 10 cámaras.</li>
+    <li><b>Primera grabación propia</b> (12-11, dos móviles en pista cubierta): calibrada, sincronizada y procesada.</li>
+  </ul>
+
+  <h3>2. Modelo del caballo con ajuste fino <span class="tag">hecho</span></h3>
+  <p>Hemos entrenado el detector del caballo con ajuste fino (<i>fine-tuning</i>) para que encuentre mejor los puntos anatómicos: nuca, cruz, grupa, menudillos y cascos. El modelo está terminado; queda conectarlo al sistema y medir cuánto mejora frente al modelo genérico.</p>
+
+  <div class="grid2">
+    <figure><img src="img/02_lateral_galope.png"><figcaption>Reconstrucción 3D del binomio al galope. El segmento rojo es el plano de la cara del caballo, que el sistema marca cuando va más de 10° detrás de la vertical.</figcaption></figure>
+    <div>
+      <h3 style="margin-top:0">3. Correcciones en tiempo real <span class="tag semana">este mes</span></h3>
+      <ul>
+        <li><b>Varias cámaras a la vez</b>, con detección a <b>36–38 imágenes por segundo por cámara</b> en un portátil, gracias a su chip.</li>
+        <li><b>Triangulación en el momento:</b> lo que una cámara no ve, lo completan las demás. Si solo una cámara ve al caballo, el sistema lo sigue situando en la pista.</li>
+        <li><b>Entre 0,1 y 0,25 s</b> de la imagen al dato 3D, y menos de 1 s hasta la voz.</li>
+        <li><b>Voz sin internet:</b> por el altavoz o auricular del ordenador, o por una página que el jinete abre en su móvil con su auricular.</li>
+        <li><b>Graba a la vez</b> y, al terminar, lanza solo el análisis 3D completo.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>4. Reglas del reglamento de Equitación de Trabajo 2026 <span class="tag semana">este mes</span></h3>
+  <ul>
+    <li><b>Hojas de ejercicios de las categorías senior</b> (Anexo II), con la de <b>Iniciados</b> completa: 19 ejercicios, recorrido y controles medibles.</li>
+    <li><b>Penalizaciones y descalificaciones del Art. 19</b> comprobadas contra el texto oficial, entre ellas:
+      <ul>
+        <li>errores de recorrido (−5, −5 y el tercero descalifica);</li>
+        <li>caricias por delante de las riendas;</li>
+        <li>caída;</li>
+        <li>la mano derecha solo en las categorías a una mano;</li>
+        <li>cascos fuera de la pista.</li>
+      </ul>
+    </li>
+    <li><b>Movimientos nuevos medidos en 3D:</b> cesión a la pierna, travers, paso atrás, galope trocado, cambios de pie, círculos decrecientes e incurvación.</li>
+    <li><b>Trazabilidad:</b> cada regla y cada umbral lleva el artículo y la página de donde sale.</li>
+  </ul>
+
+  <h3>5. Correcciones pensadas para jinetes amateurs adultos <span class="tag semana">este mes</span></h3>
+  <ul>
+    <li><b>51 frases cortas y en positivo</b>, que dicen qué hacer, con su fuente: manual de jueces FEI, glosario USDF o reglamento. Cubren:
+      <ul>
+        <li>la posición del jinete (tronco, hombros, manos, codos, talón, pierna, mirada);</li>
+        <li>el caballo (nuca, nariz, incurvación, rectitud, ritmo, actividad);</li>
+        <li>las figuras y la seguridad.</li>
+      </ul>
+    </li>
+    <li><b>Prioridad inteligente:</b> primero la seguridad. Después, lo que más puntos hace perder en la hoja. Nunca dos frases encima.</li>
+    <li><b>Anticipa la hoja:</b> «Prepara: en K, trote» unos metros antes de la letra.</li>
+    <li><b>Confirma cuando el jinete corrige:</b> «Bien, así». Es algo que un entrenador no siempre hace.</li>
+    <li><b>Se adapta al jinete y al caballo:</b>
+      <ul>
+        <li>modos <i>libre</i>, <i>prueba</i> y <i>foco</i> (el entrenador elige 1–3 áreas);</li>
+        <li>niveles <i>inicio</i>, <i>medio</i> y <i>avanzado</i>;</li>
+        <li>la referencia de ritmo de cada caballo.</li>
+      </ul>
+    </li>
+    <li><b>Avisa antes de una descalificación,</b> por ejemplo la mano derecha en las riendas en categorías a una mano.</li>
+    <li><b>Prefiere callar a equivocarse:</b> si no puede medir algo con fiabilidad, no lo dice.</li>
+  </ul>
+
+  <div class="grid2">
+    <div>
+      <h3 style="margin-top:0">6. Informe y plan de entrenamiento</h3>
+      <ul>
+        <li>Línea de tiempo con cada aviso dado y cada corrección lograda.</li>
+        <li>Plan de entrenamiento con las <b>3 prioridades</b> de la sesión, ejercicios recomendados y evolución frente a sesiones anteriores del mismo jinete y caballo.</li>
+        <li>Nota orientativa por ejercicio, notas de conjunto y penalizaciones con su motivo y su artículo.</li>
+        <li>Las clases libres, sin reprise, también tienen su informe.</li>
+      </ul>
+    </div>
+    <figure><img src="img/10_resumen.png" style="max-height:88mm; object-fit:cover; object-position:top"><figcaption>Resumen del informe: nota orientativa, alertas y dónde se pierden los puntos.</figcaption></figure>
+  </div>
+
+  <h3>7. Calidad: pruebas y verificación</h3>
+  <ul>
+    <li><b>172 pruebas automáticas</b>, todas en verde, que se ejecutan con cada cambio:
+      <ul>
+        <li>precisión 3D;</li>
+        <li>velocidad;</li>
+        <li>que no haya avisos falsos en un recorrido perfecto;</li>
+        <li>que cada error se detecte a tiempo (normalmente en 1–2,5 s);</li>
+        <li>cada regla del reglamento.</li>
+      </ul>
+    </li>
+    <li><b>Recorridos sintéticos con errores conocidos:</b> el sistema tiene que encontrarlos todos y no inventar ninguno.</li>
+    <li><b>Pruebas con la grabación real</b> del 12-11 en cada cambio, para que lo que funciona no se rompa.</li>
+    <li><b>Verificación independiente:</b> la parte de tiempo real está <b>apta para probar en la pista</b>. La revisión final de las reglas y los avisos nuevos está en curso.</li>
+  </ul>
+
+  <h3>8. Orden del proyecto</h3>
+  <ul>
+    <li>Código reorganizado por áreas: base geométrica, análisis de después, tiempo real, reglas y datos.</li>
+    <li>Una sola orden para todas las herramientas, y dependencias documentadas con su licencia (es un producto comercial).</li>
+    <li>Documentación ordenada por temas (producto, técnica, campo) y todo guardado en GitHub.</li>
+  </ul>
+</section>
+
+<section class="pb">
+  <h2>Lo que falta para terminar</h2>
+
+  <h3>1. Instalación de las cámaras en la pista</h3>
+  <p>Es el paso que desbloquea todo lo demás. Con la instalación, el club graba sus sesiones y nos comparte los vídeos que necesitamos para probar y ajustar el sistema en condiciones reales.</p>
+  <ul>
+    <li><b>4 a 6 cámaras a 2,5–3 m de altura</b>, repartidas alrededor de la pista y nunca dos en el mismo extremo.</li>
+    <li><b>Por qué es imprescindible:</b> con los dos móviles de la prueba del 12-11 (a 1,3 m y en el mismo extremo), el sistema solo podía medir el aire una parte pequeña del tiempo, y la posición del pie y de las manos casi nunca. Con cámaras altas y repartidas, la cobertura sube de forma clara.</li>
+    <li><b>Con esos vídeos se prueba en real:</b>
+      <ul>
+        <li>el tiempo real con las cámaras definitivas;</li>
+        <li>la sincronización en directo;</li>
+        <li>la voz en el móvil del jinete;</li>
+        <li>el análisis 3D completo.</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h3>2. Validación con personas de doma</h3>
+  <ul>
+    <li><b>Entrenador:</b> revisa sobre los vídeos los avisos que habría dado ROCA. Objetivo: <b>al menos un 80 % de acuerdo</b> y <b>menos de un aviso falso por minuto</b>.</li>
+    <li><b>Jinetes:</b> ajustar con datos reales los umbrales que hoy solo se han calibrado con recorridos simulados: manos, codos, talón, ritmo e irregularidad.</li>
+    <li><b>Juez:</b> aclarar los <b>8 puntos ambiguos</b> que hemos encontrado en el reglamento, por ejemplo:
+      <ul>
+        <li>la hoja dice «eliminación» donde el artículo dice «descalificación»;</li>
+        <li>las medidas exactas del travers y de los círculos decrecientes.</li>
+      </ul>
+      Además, puntuar varias pruebas grabadas para calibrar la nota orientativa.
+    </li>
+  </ul>
+
+  <div class="callout warn">
+    <b>Mientras se instalan las cámaras: estamos optimizando los tiempos.</b> Mientras llega la instalación y los vídeos del club, trabajamos en que el sistema sea más rápido:
+    <ul>
+      <li>que el análisis 3D completo esté listo cuanto antes al terminar la clase;</li>
+      <li>que la corrección llegue al jinete con el menor retraso posible;</li>
+      <li>conectar el modelo con ajuste fino también en el tiempo real.</li>
+    </ul>
+  </div>
+
+  <h2>Próximos pasos</h2>
+  <ol class="steps">
+    <li><b>Cerrar la revisión final</b> de las reglas y los avisos nuevos.</li>
+    <li><b>Conectar el modelo con ajuste fino</b> y seguir optimizando los tiempos de procesamiento.</li>
+    <li><b>Instalar las cámaras en la pista</b> y empezar a recibir los vídeos del club.</li>
+    <li><b>Validar con el entrenador, los jinetes y un juez</b> sobre esos vídeos, y ajustar.</li>
+  </ol>
+
+  <p class="small muted" style="margin-top:4mm">La nota que calcula ROCA es orientativa y está pensada para entrenar. El uso de auriculares no está permitido en competición, así que las correcciones por voz son una herramienta de entrenamiento.</p>
+</section>
+
+</body>
+</html>

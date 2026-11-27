@@ -22,7 +22,7 @@ except Exception:
 import numpy as np  # noqa: E402
 
 from roca.offline.report import write_web_data  # noqa: E402
-from roca.offline.session import load_session, reconstruct, run_session  # noqa: E402
+from roca.offline.session import load_session, reconstruct, run_session, save_reconstruction  # noqa: E402
 
 
 def main():
@@ -34,10 +34,7 @@ def main():
     cfg = load_session(a.session)
 
     if a.solo_3d:
-        rec = reconstruct(cfg)
-        out = Path(cfg["work_dir"]) / "reconstruction.npz"
-        np.savez_compressed(out, X=rec["X"], fps=rec["fps"], frames=rec["frames"], offsets=rec["offsets"],
-                            reproj_px=rec["rec"]["reproj_px"], n_inliers=rec["rec"]["n_inliers"])
+        out = save_reconstruction(reconstruct(cfg), Path(cfg["work_dir"]) / "reconstruction.npz")
         print(f"Reconstrucción 3D en {out}")
         return
 

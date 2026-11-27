@@ -9,9 +9,16 @@ coach_mod = pytest.importorskip("roca.live.coach", reason="roca/live/coach.py a�
 catalog_mod = pytest.importorskip("roca.live.catalog", reason="roca/live/catalog.py aún no existe (roca-avisos)")
 metrics_mod = pytest.importorskip("roca.live.metrics", reason="roca/live/metrics.py aún no existe (roca-avisos)")
 
+# El mundo sintético de conftest es la reprise de ALEVINES (protocol.build_route), con el jinete a dos manos (Art. 17,
+# 6: alevines con las normas de iniciados; verificación V4). Desde la ola 4 el Coach sigue por defecto la hoja de
+# seniors iniciados: estos tests le piden lo que corresponde a su mundo, la hoja de alevines con sus riendas (a dos
+# manos, las de la categoría) y sin los avisos anticipados (aquí se miden las correcciones; los anticipados tienen su
+# test en test_coach_hoja.py).
+ALEVINES = {"categoria": "alevines", "anticipar": False}
+
 
 def _stream(w, f0, f1, X=None, noise=0.02, mutate=None):
-    coach = coach_mod.Coach(w["fps"])
+    coach = coach_mod.Coach(w["fps"], **ALEVINES)
     cues = []
     rng = np.random.default_rng(0)
     for f in range(f0, f1):
@@ -110,7 +117,7 @@ def test_avisos_con_errores_reales_del_demo(demo_world):
 
 def test_no_avisa_sin_datos(demo_world):
     w = demo_world
-    coach = coach_mod.Coach(w["fps"])
+    coach = coach_mod.Coach(w["fps"], **ALEVINES)
     from roca.live.contracts import empty_state
     out = []
     for f in range(300):
@@ -125,7 +132,7 @@ def test_no_avisa_de_aire_con_datos_caducados(demo_world):
     no puede salir ningún aviso de aire ni de figura con el aire o el ejercicio que tenía antes del corte."""
     w = demo_world
     from roca.live.contracts import empty_state
-    coach = coach_mod.Coach(w["fps"])
+    coach = coach_mod.Coach(w["fps"], **ALEVINES)
     rng = np.random.default_rng(0)
     f_cut = int(156.0 * w["fps"])
     for f in range(0, f_cut):

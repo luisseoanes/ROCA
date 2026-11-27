@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from roca import arena  # noqa: E402
 from roca.offline.analysis import analyze  # noqa: E402
+from roca.reglas import CATEGORIA_COMPAT  # noqa: E402
 from roca.core.camera import calibrate_extrinsics_planar  # noqa: E402
 from roca.metrics.geometry import fit_circle  # noqa: E402
 from roca.offline.protocol import DEMO_PROFILE, IDEAL_PROFILE  # noqa: E402
@@ -23,13 +24,13 @@ from roca.core.triangulation import triangulate  # noqa: E402
 @pytest.fixture(scope="module")
 def demo():
     gt = simulate_ride(DEMO_PROFILE)
-    return gt, analyze(gt["horse"], gt["rider"], gt["fps"])
+    return gt, analyze(gt["horse"], gt["rider"], gt["fps"], categoria=CATEGORIA_COMPAT)   # sintético de alevines
 
 
 @pytest.fixture(scope="module")
 def ideal():
     gt = simulate_ride(IDEAL_PROFILE)
-    return gt, analyze(gt["horse"], gt["rider"], gt["fps"])
+    return gt, analyze(gt["horse"], gt["rider"], gt["fps"], categoria=CATEGORIA_COMPAT)   # sintético de alevines
 
 
 def test_calibration_from_letters_recovers_pose():

@@ -13,6 +13,9 @@ Política común (clase `_QueuedSpeaker`): el aviso tiene que llegar rápido, cl
   * Si se está hablando, hay UNA plaza de espera: se queda el más prioritario (menor `priority`) y, a igualdad, el más
     reciente. Encolar más no tiene sentido: cuando por fin sonara, ya no describiría lo que pasa.
   * Un aviso que lleva más de `max_wait_s` (2 s) esperando se descarta por la misma razón.
+  * Un aviso de seguridad (prioridad 0) no espera: corta lo que se está diciendo (`_interrupt()`) y suena al momento.
+    El Coach ya solo manda el más grave, así que otro de prioridad 0 corta también al anterior. Los de prioridad > 0
+    nunca cortan. La frase cortada queda en `history` con `cortada=True` y su `t_end` real.
   * `close()` espera a lo pendiente y para los hilos.
 
 Cada aviso dicho queda en `history` con sus tiempos (`t_wall` del Cue, inicio y fin), para que el motor mida la
@@ -57,6 +60,7 @@ class _QueuedSpeaker:
         self._pending: tuple[Cue, float] | None = None   # la única plaza de espera
         self._busy = False
         self._closing = False
+        self._cut = threading.Event()        # se pidió cortar la frase en curso (aviso de seguridad)
         self._thread = threading.Thread(target=self._run, name=type(self).__name__, daemon=True)
         self._thread.start()
 
@@ -74,13 +78,31 @@ class _QueuedSpeaker:
                 self._current = (cue, now)
                 self._cv.notify_all()
                 return
-            if self._pending is None or cue.priority <= self._pending[0].priority:
+            if cue.priority == 0:
+                # seguridad: no espera. Si el hilo aún no ha empezado el actual, se sustituye; si no, se corta.
+                if self._current is not None:
+                    self._drop(self._current[0], f"reemplazado por {cue.key}")
+                    self._current = (cue, now)
+                    self._cv.notify_all()
+                    return
+                if self._pending is not None:
+                    self._drop(self._pending[0], f"reemplazado por {cue.key}")
+                self._pending = (cue, now)
+                self._cut.set()
+                cut = True
+            else:
+                cut = False
+            if cut:
+                pass
+            elif self._pending is None or cue.priority <= self._pending[0].priority:
                 # a igualdad de prioridad gana el más reciente
                 if self._pending is not None:
                     self._drop(self._pending[0], f"reemplazado por {cue.key}")
                 self._pending = (cue, now)
             else:
                 self._drop(cue, f"menos prioritario que {self._pending[0].key}")
+        if cut:
+            self._interrupt()      # fuera del cerrojo: no bloquea al motor ni al hilo
 
     def close(self) -> None:
         with self._cv:
@@ -112,6 +134,7 @@ class _QueuedSpeaker:
                     return
                 cue, _ = self._current
                 self._current = None
+                self._cut.clear()
             t_start = time.monotonic()
             try:
                 self._speak(cue)
@@ -119,7 +142,7 @@ class _QueuedSpeaker:
                 self._drop(cue, f"error: {e}")
             else:
                 self.history.append({**_cue_dict(cue), "t_wall": cue.t_wall, "t_start": t_start,
-                                     "t_end": time.monotonic()})
+                                     "t_end": time.monotonic(), "cortada": self._cut.is_set()})
             with self._cv:
                 now = time.monotonic()
                 nxt = self._pending
@@ -134,6 +157,9 @@ class _QueuedSpeaker:
 
     def _speak(self, cue: Cue) -> None:
         raise NotImplementedError
+
+    def _interrupt(self) -> None:
+        """Corta la frase en curso (la llama `say()` con un aviso de seguridad). Por defecto no hace nada."""
 
     def _on_close(self) -> None:
         pass
@@ -202,7 +228,14 @@ class MacSaySpeaker(_QueuedSpeaker):
             self.to_file_dir.mkdir(parents=True, exist_ok=True)
         self._n = 0
         self._proc: subprocess.Popen | None = None
+        self._proc_lock = threading.Lock()
         super().__init__(max_wait_s=max_wait_s)
+
+    def _interrupt(self) -> None:
+        with self._proc_lock:
+            p = self._proc
+            if p is not None and p.poll() is None:
+                p.terminate()
 
     def _speak(self, cue: Cue) -> None:
         cmd = ["say", "-v", self.voice, "-r", str(self.rate)]
@@ -211,9 +244,12 @@ class MacSaySpeaker(_QueuedSpeaker):
             safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in cue.key)
             cmd += ["-o", str(self.to_file_dir / f"{self._n:03d}_{safe}.aiff")]
         cmd += ["--", cue.text]
-        self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        _, err = self._proc.communicate()
-        if self._proc.returncode != 0:
+        with self._proc_lock:
+            proc = self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            if self._cut.is_set():       # el corte llegó entre que se decidió hablar y que `say` existía
+                proc.terminate()
+        _, err = proc.communicate()
+        if proc.returncode != 0 and not self._cut.is_set():
             raise RuntimeError(f"say terminó con código {self._proc.returncode}: {err.decode(errors='replace')}")
 
 

@@ -23,15 +23,22 @@ MODULES = [
     ("detector", "roca-detector", "tests/live/test_detect.py"),
     ("fusion", "roca-fusion", "tests/live/test_fusion.py"),
     ("avisos", "roca-avisos", "tests/live/test_coach.py"),
-    ("voz", "roca-voz", "tests/live/test_voice.py"),
-    ("integracion", "roca-integrador", "tests/live/test_engine.py"),
+    ("voz", "roca-voz", "tests/live/test_voice.py tests/live/test_voice_corte.py"),
+    ("integracion", "roca-integrador", "tests/live/test_engine.py tests/live/test_engine_3d.py"),
+    # ola 4 (docs/fabrica/ESPEC_AMATEUR.md); varios ficheros separados por espacios
+    ("ola4-avisos", "roca-avisos", "tests/live/test_coach_amateur.py tests/live/test_coach_hoja.py tests/live/test_coach_frases.py"),
+    ("ola4-reglas", "roca-reglas", "tests/test_reglas.py tests/test_reglas_verificacion.py"),
+    # ola 5 (docs/fabrica/ESPEC_OLA5.md)
+    ("ola5-detector", "roca-detector", "tests/ola5/test_offline_rapido.py"),
+    ("ola5-voz", "roca-voz", "tests/ola5/test_voz_rapida.py"),
+    ("ola5-modelo", "roca-detector", "tests/ola5/test_modelo_propio.py"),
 ]
 SLOW = {"tests/live/test_detect.py::test_velocidad_dos_camaras_en_paralelo", "tests/live/test_engine.py::test_cli_replay_12_11"}
 
 
 def run(target: str, extra: list[str]) -> dict:
     t0 = time.time()
-    r = subprocess.run([sys.executable, "-m", "pytest", target, "-q", "-rs", "-p", "no:cacheprovider", *extra],
+    r = subprocess.run([sys.executable, "-m", "pytest", *target.split(), "-q", "-rs", "-p", "no:cacheprovider", *extra],
                        cwd=ROOT, capture_output=True, text=True)
     out = r.stdout + r.stderr
     counts = {k: 0 for k in ("passed", "failed", "skipped", "error")}
@@ -39,7 +46,7 @@ def run(target: str, extra: list[str]) -> dict:
     summary = [ln for ln in out.splitlines() if re.search(r"\d+ (passed|failed|skipped|errors?)\b.* in [\d.]+s", ln)]
     for n, k in re.findall(r"(\d+) (passed|failed|skipped|errors?)", summary[-1] if summary else ""):
         counts["error" if k.startswith("error") else k] += int(n)
-    missing = "aún no existe" in out
+    missing = "aún no existe" in out or "aún no admite" in out or "falta el modelo" in out
     skips = [ln.split("] ", 1)[-1] for ln in out.splitlines() if ln.startswith("SKIPPED")]
     fails = [ln for ln in out.splitlines() if ln.startswith(("FAILED", "ERROR"))]
     if missing and counts["passed"] == 0:
@@ -66,8 +73,9 @@ def main():
     res = {}
     for key, agent, target in MODULES:
         res[key] = {"agente": agent, "tests": target, **run(target, extra)}
-    res["suite_antigua"] = {"agente": "-", "tests": "tests (sin live)",
-                            **run("tests", ["--ignore=tests/live", *extra])}
+    # sin tests/ola5: tienen su propia fila y sus saltos «pendiente» no deben marcar la suite antigua
+    res["suite_antigua"] = {"agente": "-", "tests": "tests (sin live ni ola5)",
+                            **run("tests", ["--ignore=tests/live", "--ignore=tests/ola5", *extra])}
     bench = ROOT / "docs" / "fabrica" / "bench.json"
     res["_bench"] = json.loads(bench.read_text()) if bench.exists() else None
     if a.json:

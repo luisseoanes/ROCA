@@ -36,6 +36,10 @@ def circle_metrics(xy: np.ndarray, spec_center, spec_diam: float, start_pt, dire
     center, r, rms = fit_circle(seg)
     turned = float(np.degrees(sweep[i1 - i0]))
     dist_c = np.hypot(seg[:, 0] - center[0], seg[:, 1] - center[1])
+    # giro alrededor del centro ajustado: no depende de que la figura esté en su sitio (un círculo bien redondo a 6 m
+    # de su letra gira poco alrededor del centro teórico)
+    a_fit = np.unwrap(np.arctan2(seg[:, 1] - center[1], seg[:, 0] - center[0]))
+    turned_fit = float(np.degrees(a_fit[-1] - a_fit[0])) if len(seg) > 1 else 0.0
     return {
         "i0": int(i0), "i1": int(i1),
         "diameter_m": round(2 * r, 2), "expected_m": spec_diam,
@@ -45,6 +49,8 @@ def circle_metrics(xy: np.ndarray, spec_center, spec_diam: float, start_pt, dire
         "roundness_rms_m": round(rms, 2),
         "radius_range_m": round(float(dist_c.max() - dist_c.min()), 2),
         "direction_ok": bool((turned > 0) == (direction == "L")),
+        "turned_deg": round(turned, 0),         # giro firmado desde la letra alrededor del centro teórico (+ = izq.)
+        "turned_fit_deg": round(turned_fit, 0),  # lo mismo alrededor del centro ajustado
         "closed": bool(abs(turned) >= 355),
         "path": seg[:: max(1, len(seg) // 120)].round(2).tolist(),
     }

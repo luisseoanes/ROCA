@@ -8,6 +8,7 @@ Ejemplo de session.json (rutas relativas al propio fichero):
 
 {
   "rider": "Nombre del jinete", "horse": "Nombre del caballo",
+  "categoria": "senior_iniciados",           // Art. 17 (roca.reglas.CATEGORIAS); por defecto senior iniciados
   "cameras": [
     {"name": "CAM1", "video": "videos/cam1.mp4", "calibration": "calib/cam1.json"},
     {"name": "CAM2", "video": "videos/cam2.mp4", "calibration": "calib/cam2.json", "offset_frames": 3}
@@ -35,11 +36,13 @@ import numpy as np
 from .. import detectors as DET
 from .advice import opportunities
 from .analysis import analyze
+from .free_session import MIN_COBERTURA_CABALLO, analyze_empty, analyze_free, free_score, horse_coverage
 from ..core.calibration import load_camera, undistort_points
 from .pipeline import N_H, triangulate_session
 from .scoring import score
 from ..core.skeleton import HORSE_KP, LEGS, RIDER_KP, hidx
 from ..core.video import brightness_signal, estimate_offsets, probe
+from ..reglas import CATEGORIA_POR_DEFECTO
 
 ALL_KP = HORSE_KP + RIDER_KP
 
@@ -268,25 +271,41 @@ def save_reconstruction(rec: dict, path: str | Path) -> Path:
 def run_session(cfg: dict, detectors: dict | None = None, log=print, save_npz: str | Path | None = None) -> dict:
     """save_npz: guarda la reconstrucción ANTES de analizar, para no perder el 3D si el análisis falla.
     Si la trayectoria no sigue la reprise (`segmentation` no encuentra los ejercicios: clases libres), en vez de
-    fallar se analiza como sesión libre (`roca.offline.free_session`): aires, postura y 3D, sin nota."""
+    fallar se analiza como sesión libre (`roca.offline.free_session`): aires, postura y 3D, sin nota. Lo mismo con una
+    categoría sin hoja digitalizada (infantiles, juveniles...: `analyze` lanza el mismo "Ejercicio ...", VERIFICACION V2)."""
     rec = reconstruct(cfg, detectors, log)
     X, fps = rec["X"], rec["fps"]
+    cat = cfg.get("categoria") or CATEGORIA_POR_DEFECTO      # ESPEC_AMATEUR §2.1: senior iniciados si no lo dice
+    H, R = X[:, :N_H], X[:, N_H:]
     if save_npz:
         log(f"Reconstrucción 3D en {save_reconstruction(rec, save_npz)}")
+    cov = horse_coverage(H)
     try:
-        an = analyze(X[:, :N_H], X[:, N_H:], fps)
+        if cov < MIN_COBERTURA_CABALLO:
+            raise ValueError(f"el caballo solo se reconstruye en el {100 * cov:.0f} % de los frames "
+                             f"(mínimo {100 * MIN_COBERTURA_CABALLO:.0f} %)")
+        an = analyze(H, R, fps, categoria=cat)
         sc = score(an)
         opp = opportunities(sc)
-        log(f"[4/4] Puntuación: {sc['total']}/{sc['max']} = {sc['percent']}%  ({len(opp)} áreas de mejora)")
+        log(f"[4/4] Puntuación ({cat}): {sc['total']}/{sc['max']} = {sc['percent']}%  ({len(opp)} áreas de mejora)")
     except RuntimeError as e:
         if not str(e).startswith("Ejercicio"):      # solo el "no se encontró" de roca/offline/segmentation.py
             raise
-        from .free_session import analyze_free, free_score
         log(f"[4/4] AVISO: no se reconoce la reprise ({e}). Informe de sesión libre, sin nota.")
-        an = analyze_free(X[:, :N_H], X[:, N_H:], fps, reason=str(e))
+        try:
+            an = analyze_free(H, R, fps, reason=str(e), categoria=cat)
+        except ValueError as e2:
+            log(f"[4/4] AVISO: sin datos 3D suficientes ({e2}). Informe mínimo.")
+            an = analyze_empty(H, R, fps, reason=f"sin datos 3D suficientes: {e2}", categoria=cat)
+        sc = free_score(an)
+        opp = []
+    except ValueError as e:                          # reconstrucción vacía o casi (VERIFICACION F11)
+        log(f"[4/4] AVISO: sin datos 3D suficientes ({e}). Informe mínimo con la línea de tiempo y los avisos.")
+        an = analyze_empty(H, R, fps, reason=f"sin datos 3D suficientes: {e}", categoria=cat)
         sc = free_score(an)
         opp = []
     calib = [{"name": c.name, "calib_points": c.meta.get("calib_points"), "calib_rmse_px": c.meta.get("calib_rmse_px"),
               "pos_err_cm": None} for c in rec["rig"]]
     return {"X": X, "rec": rec["rec"], "rig": rec["rig"], "calib": calib, "analysis": an, "score": sc,
-            "opportunities": opp, "validation": rec["quality"], "fps": fps, "work_dir": cfg.get("work_dir")}
+            "opportunities": opp, "validation": rec["quality"], "fps": fps, "work_dir": cfg.get("work_dir"),
+            "categoria": cat, "cfg_path": cfg.get("_path")}

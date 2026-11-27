@@ -191,3 +191,18 @@ class GroundTruthHorse:
             conf[self.rng.random(conf.shape) < self.dropout] = 0
         kp[conf == 0] = np.nan
         return kp, conf
+
+
+def session_gt_2d(session_path: str | Path, per_cam_frames: list[np.ndarray], mapping: dict | None = None) -> list[np.ndarray] | None:
+    """Keypoints 2D de PFERD (con distorsión, como en la imagen) para los frames de una sesión creada con
+    write_session: lista por cámara de (F,26,2). None si la sesión no es de PFERD."""
+    cfg = json.loads(Path(session_path).read_text(encoding="utf-8"))
+    if "pferd" not in cfg:
+        return None
+    mapping = mapping or load_mapping()
+    frame0 = int(cfg["pferd"].get("frame0", 0))
+    out = []
+    for c, frames in zip(cfg["cameras"], per_cam_frames):
+        d = load_kp2d(c["kp2d"])
+        out.append(to_roca(d["labels"], d["kp"], mapping)[np.asarray(frames) + frame0])
+    return out

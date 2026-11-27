@@ -281,11 +281,17 @@ def simulate_ride(profile: dict, fps: float = 50.0, seed: int = 7) -> dict:
         hip = pelvis + sg * 0.16 * left
         sh = neck - 0.05 * trunk + sg * 0.19 * left
         knee = hip + 0.24 * fwd + sg * 0.12 * left - 0.32 * up
-        ankle = knee - 0.05 * fwd + sg * 0.02 * left - 0.42 * up
+        ankle = knee - 0.12 * fwd + sg * 0.02 * left - 0.41 * up  # pierna ligeramente atrás: talón bajo la cadera
         Rr[:, rk[f"{side}_hip"]] = hip
         Rr[:, rk[f"{side}_shoulder"]] = sh
         Rr[:, rk[f"{side}_knee"]] = knee
         Rr[:, rk[f"{side}_ankle"]] = ankle
+        # pie en el estribo: talón algo detrás y bajo el tobillo; punta 25 cm por delante, más alta que el
+        # talón ("talón abajo") según profile["heel_down_deg"] (positivo = talón más bajo que la punta)
+        heel_a = np.radians(profile.get("heel_down_deg", 10.0) + _lowpass_noise(rng, F, dt, 0.5, 2.0))
+        heel = ankle - 0.06 * fwd - 0.07 * up
+        Rr[:, rk[f"{side}_heel"]] = heel
+        Rr[:, rk[f"{side}_toe"]] = heel + 0.25 * (np.cos(heel_a)[:, None] * fwd + np.sin(heel_a)[:, None] * up) + sg * 0.02 * left
     hj = profile["hand_jitter"]
     jit_h = np.column_stack([_lowpass_noise(rng, F, dt, 0.25, hj) for _ in range(3)])
     l_hand = body(0.47, 0.03, 1.93) + 0.25 * np.sin(lean)[:, None] * fwd + rdz * 0.7 \

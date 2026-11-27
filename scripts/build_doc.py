@@ -369,13 +369,13 @@ body = f"""
       <ul class="small"><li>Cabeza: nariz, ojo, nuca, garganta</li><li>Tronco: cruz, pecho, dorso, grupa, nacimiento y punta de la cola</li>
       <li>Cada anterior: hombro, rodilla, menudillo, casco</li><li>Cada posterior: cadera, corvejón, menudillo, casco</li></ul>
       <p class="small muted">Compatibles con los puntos anatómicos de PFERD y mapeables al modelo hSMAL.</p></div>
-    <div><p><b>Jinete (14 puntos)</b></p>
-      <ul class="small"><li>Cabeza y cuello</li><li>Hombros, codos y manos</li><li>Caderas, rodillas y tobillos</li></ul>
+    <div><p><b>Jinete (18 puntos)</b></p>
+      <ul class="small"><li>Cabeza y cuello</li><li>Hombros, codos y manos</li><li>Caderas, rodillas y tobillos</li><li>Talón y punta de cada pie</li></ul>
       <p class="small muted">Subconjunto estándar de los detectores de pose humana (COCO-WholeBody / SMPL-X).</p></div>
   </div>
   <h3>Detectores previstos</h3>
   <ul>
-    <li><b>Jinete:</b> RTMPose o ViTPose, modelos abiertos y maduros para personas.</li>
+    <li><b>Jinete:</b> RTMW de cuerpo completo (pies y manos incluidos), modelo abierto y maduro para personas.</li>
     <li><b>Caballo:</b> DeepLabCut SuperAnimal-Quadruped como punto de partida, ajustado con PFERD y con 500–1000 fotogramas propios etiquetados en pista.</li>
   </ul>
   <h3>Robustez</h3>

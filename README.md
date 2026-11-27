@@ -13,6 +13,9 @@ un recorrido sintético (caballo + jinete con errores conocidos) atraviesa el pi
 (cámaras simuladas con ruido, oclusiones y falsos positivos → calibración → triangulación →
 análisis → nota) y se visualiza en una web con visor 3D.
 
+Plan hacia el producto (modelo propio con pocos datos, sistema en vivo con avisos por audio, instalación y
+piloto): [docs/HOJA_DE_RUTA.md](docs/HOJA_DE_RUTA.md).
+
 ## Uso rápido
 
 ```bash
@@ -56,11 +59,27 @@ python scripts/preview_detections.py sesion/session.json --camera CAM1 --out cam
 python scripts/run_video.py sesion/session.json                 # análisis, nota e informe web
 ```
 
-Detectores: **jinete** RTMPose (COCO-17, vía rtmlib, backend onnxruntime); **caballo** DeepLabCut
+Detectores: **jinete** RTMW de cuerpo completo (COCO-WholeBody, 133 puntos, vía rtmlib, backend
+onnxruntime: cuerpo + talón y punta del pie + centro de la mano; `"model": "body"` para RTMPose COCO-17);
+**caballo** DeepLabCut
 SuperAnimal-Quadruped sin reentrenar (`"type": "superanimal"`; no tiene menudillos, que se estiman
 por geometría, y el pecho es aproximado) o un modelo propio con los 26 puntos de ROCA
 (`"type": "dlc_project"`) ajustado con PFERD (y, para producción, frames propios de pista).
 Sesiones sin jinete: `"rider": {"type": "none"}`.
+
+**Caballo guiado por el jinete** (`"horse": {"type": "rider_guided"}`, recomendado con jinete). El detector de
+cajas de SuperAnimal falla con el caballo lejos, de frente o a contraluz, pero el jinete se detecta casi siempre.
+Este modo busca primero a las personas, pasa SuperAnimal (con su detector MobileNet, 6 veces más rápido) sobre un
+recorte ampliado alrededor de cada una y se queda con la que tiene un caballo debajo, así que una persona a pie se
+descarta sola (`roca/detectors/guided.py`). En la pista del 12-11-2026 (clip de 15 s, 2 móviles) el caballo pasó de
+tener 3D en 4 frames a tenerlo en 133, y la detección es 8 veces más rápida. No sirve para un caballo sin jinete.
+
+Jinete, cómo se busca: al inicio de cada vídeo, búsqueda completa de personas. Si hay alguien montado, se le
+sigue con una caja sacada del frame anterior o de la zona del caballo, y la búsqueda completa sólo vuelve cuando
+se le pierde. Si al inicio no hay jinete (sólo caballo, como en PFERD), esa cámara no procesa el jinete (sólo
+una comprobación cada 5 s). Una **caída** (caderas del jinete fuera del caballo ≥ 1 s en la reconstrucción 3D
+de todas las cámaras) elimina la prueba con la evidencia en el informe. Si el jinete desaparece de todas las
+cámaras ≥ 2 s sin evidencia de caída, el informe pide revisarlo en el vídeo en lugar de eliminar.
 
 ## PFERD: entrenamiento y validación con datos reales
 
@@ -111,14 +130,44 @@ comercial hay que entrenar con datos propios.
 Sincronización: por hardware (genlock/timecode → `"offset_frames"` por cámara) o con un flash
 visible por todas las cámaras al inicio (`"sync": {"method": "flash"}`).
 
+Suavizado temporal: `"smoother": "butterworth"` (por defecto) o `"kalman"`, que pondera cada punto por su
+fiabilidad (cámaras que coinciden, error de reproyección), rechaza saltos imposibles y da la incertidumbre
+de cada punto (`roca/smoothing.py`). Compararlos en PFERD: `validate_pferd.py ... --smoother kalman`.
+
+En la pista, antes de desmontar: `python scripts/check_field.py grabacion/toma1 --write-session grabacion/toma1/session.json`
+(fps, resoluciones, flash visto por todas, nitidez y exposición; deja el `session.json` con los desfases).
+Lista completa de la visita: [docs/VISITA_CAMPO.md](docs/VISITA_CAMPO.md).
+
+## Reentrenamiento eficiente (multivista)
+
+Con las cámaras calibradas, cada etiqueta manual rinde por todas las cámaras y muchas etiquetas salen
+solas. Guía completa con el porqué y los papers: [docs/REENTRENAMIENTO.md](docs/REENTRENAMIENTO.md).
+
+```bash
+python scripts/select_frames.py sesion/session.json --n 40 --out sesion/seleccion.json      # qué etiquetar
+python scripts/label_tool.py prepare sesion/session.json --selection sesion/seleccion.json --out etiquetado/s1
+python scripts/label_tool.py serve etiquetado/s1        # navegador: 2 clics por punto, se proyecta a las 6 cámaras
+python scripts/label_tool.py export etiquetado/s1 --horse data/etiquetado/labeled-data --rider data/etiquetado/rider
+python scripts/make_pseudolabels.py sesion/session.json --out data/pseudo/labeled-data    # etiquetas sin clics
+python training/train_horse.py --project-dir modelos_r2 --labeled data/pferd_dlc/labeled-data \
+    data/etiquetado/labeled-data data/pseudo/labeled-data --init-snapshot modelos/.../snapshot-best.pt --epochs 20
+```
+
+Para calibrar la nota: pestaña **Comparar con juez** del informe (notas del juez por ejercicio, acuerdo con
+ROCA, exportar JSON) y `python scripts/compare_judges.py jueces/*.json` para juntar reprises y jueces.
+
 ## Estructura
 
 | Ruta | Qué hace |
 |---|---|
 | `roca/arena.py` | Pista 40×20, letras y puntos de control topográficos |
-| `roca/skeleton.py` | 26 keypoints de caballo (mapeables a hSMAL/PFERD) y 14 de jinete |
+| `roca/skeleton.py` | 26 keypoints de caballo (mapeables a hSMAL/PFERD) y 18 de jinete (con talón y punta del pie) |
 | `roca/camera.py` | Modelo pinhole, proyección, **calibración extrínseca con las letras** (homografía + LM) |
-| `roca/triangulation.py` | **DLT + RANSAC por pares** vectorizado, relleno de huecos y filtro Butterworth |
+| `roca/triangulation.py` | **RANSAC por pares** vectorizado con triangulación óptima de dos vistas (corrección epipolar), relleno de huecos y filtro Butterworth |
+| `roca/smoothing.py` | Suavizado Kalman + RTS en 3D con incertidumbre por punto y rechazo de saltos |
+| `roca/multiview.py` | Pseudo-etiquetas multivista, selección de frames para etiquetar, proyección con distorsión, triangulación de clics |
+| `roca/labeling.py` | Estado y geometría de la herramienta de etiquetado multivista |
+| `roca/dlc_io.py` | Escritura de etiquetas para DeepLabCut (caballo) y COCO keypoints (jinete) |
 | `roca/protocol.py` | Hoja de ejercicios (Anexo II, alevines): textos, directrices, coeficientes, controles medibles y ruta |
 | `roca/segmentation.py` | Divide la trayectoria en los 13 ejercicios |
 | `roca/metrics/` | Pisadas y aires (paso/trote/galope y mano), transiciones, paradas, figuras, nuca (HNP), jinete, eventos sancionables |
@@ -129,14 +178,17 @@ visible por todas las cámaras al inicio (`"sync": {"method": "flash"}`).
 | `roca/pipeline.py` | Orquestación del PoC; `triangulate_session` es el mismo código para vídeo real |
 | `roca/video.py` | Lectura de vídeo (OpenCV) y sincronización por flash |
 | `roca/calibration.py` | Calibración intrínseca ChArUco, corrección de distorsión, extrínseca con letras, E/S de cámaras |
-| `roca/detectors/` | RTMPose (jinete), DeepLabCut SuperAnimal / modelo propio (caballo), traducción de esqueletos |
+| `roca/detectors/` | RTMW / RTMPose (jinete), DeepLabCut SuperAnimal / modelo propio (caballo), traducción de esqueletos |
 | `roca/session.py` | Pipeline con vídeo real: `session.json` → detecciones (con caché) → 3D → nota |
 | `roca/pferd.py` | Lectura de PFERD (cámaras, keypoints, mocap), mapeo a ROCA, sesiones y detector de referencia |
 | `training/` | Conversión PFERD → DeepLabCut, mapeo de marcadores y entrenamiento del detector del caballo |
 | `scripts/validate_pferd.py` | Validación del pipeline de vídeo real contra el mocap de PFERD |
 | `scripts/download_pferd.py`, `scripts/pferd_report.py`, `scripts/pferd_overlay.py` | Descarga de PFERD (reanudable, con MD5), resumen de validaciones y visor para la web, vídeo con el esqueleto |
+| `scripts/select_frames.py`, `scripts/label_tool.py`, `scripts/make_pseudolabels.py` | Reentrenamiento eficiente: qué etiquetar, etiquetado multivista en el navegador, pseudo-etiquetas |
+| `scripts/check_field.py`, `scripts/compare_judges.py` | Comprobación de vídeos en la pista; acuerdo de la nota con los jueces |
 | `roca/report.py` | Exporta `web/data/report.js` y `motion.js` |
-| `web/` | Front: visor Three.js, hoja de puntuación, mejoras, análisis, calidad 3D |
+| `web/` | Front: visor Three.js, hoja de puntuación, mejoras, análisis, comparar con juez, calidad 3D |
+| `web/label/` | Interfaz de la herramienta de etiquetado (la sirve `scripts/label_tool.py serve`) |
 | `docs/ARQUITECTURA.md` | Diseño del sistema real, hardware y hoja de ruta |
 | `docs/ROCA_Propuesta_Tecnica.pdf` | Documento de propuesta con capturas (`scripts/capturas_web.py` + `scripts/build_doc.py` lo regeneran) |
 

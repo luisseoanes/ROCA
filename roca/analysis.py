@@ -1,6 +1,6 @@
 """Análisis completo de un recorrido a partir de la reconstrucción 3D.
 
-Entrada: H (F,26,3) caballo, R (F,14,3) jinete, fps.
+Entrada: H (F,26,3) caballo, R (F,18,3) jinete, fps.
 Salida: dict serializable con series temporales, eventos y métricas por ejercicio.
 """
 from __future__ import annotations
@@ -14,11 +14,32 @@ from .metrics import kinematics as KIN
 from .metrics import posture as POS
 from .protocol import MOVEMENTS, TP
 from .segmentation import segment
-from .skeleton import hidx
+from .skeleton import RIDER_KP, hidx
 
 
 def _r(x, n=2):
     return None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), n)
+
+
+def _nm(x, scale=1.0, n=1):
+    """Media ignorando NaN, escalada y redondeada; None si no hay datos (p. ej. sin pies detectados)."""
+    x = np.asarray(x, float)
+    ok = np.isfinite(x)
+    return round(float(x[ok].mean() * scale), n) if ok.any() else None
+
+
+def _nsd(x, scale=1.0, n=1):
+    """Desviación típica ignorando NaN, escalada y redondeada; None si no hay datos."""
+    x = np.asarray(x, float)
+    ok = np.isfinite(x)
+    return round(float(x[ok].std() * scale), n) if ok.any() else None
+
+
+def _leg(rider: dict, sel) -> dict:
+    """Pierna, pie y manos del jinete en una ventana (ver metrics.posture.rider_leg_and_hands)."""
+    return {"heel_down_deg": _nm(rider["heel_down_deg"][sel]), "leg_offset_cm": _nm(rider["leg_offset_m"][sel], 100),
+            "alignment_cm": _nm(rider["alignment_m"][sel], 100), "hands_level_cm": _nm(rider["hands_level_m"][sel], 100),
+            "leg_jitter_cm": _nm(rider["leg_jitter_m"][sel], 100)}
 
 
 def _fam(g: str) -> str:
@@ -40,6 +61,10 @@ def analyze(H: np.ndarray, R: np.ndarray, fps: float) -> dict:
     two_hands = EV.detect_two_hands(R, fps)
     segs = segment(xy, fps)
     seg_of = {s["mov"]: s for s in segs}
+    hips_seen = np.isfinite(R[:, [RIDER_KP.index("L_hip"), RIDER_KP.index("R_hip")], 0]).any(axis=1)
+    rider_present = bool(hips_seen.mean() > 0.05)
+    # caída: sólo dentro de la prueba (de la entrada al saludo final), no al desmontar después
+    falls = EV.detect_fall(R, H, fps, segs[0]["f0"], segs[-1]["f1"]) if rider_present else []
     withers = fr["withers"]
 
     movs = []
@@ -76,9 +101,10 @@ def analyze(H: np.ndarray, R: np.ndarray, fps: float) -> dict:
                 res["gait_faults"] = bad
         # HNP y jinete en la ventana
         res["hnp"] = POS.hnp_summary(hnp["nasal_deg"][f0:f1])
-        res["rider"] = {"lean_mean_deg": _r(np.nanmean(rider["lean_deg"][f0:f1]), 1),
-                        "bounce_std_cm": _r(100 * np.nanstd(rider["bounce_m"][f0:f1]), 1),
-                        "hand_jitter_cm": _r(100 * np.nanmean(rider["hand_jitter_m"][f0:f1]), 1)}
+        res["rider"] = {"lean_mean_deg": _nm(rider["lean_deg"][f0:f1]),
+                        "bounce_std_cm": _nsd(rider["bounce_m"][f0:f1], 100),
+                        "hand_jitter_cm": _nm(rider["hand_jitter_m"][f0:f1], 100),
+                        **_leg(rider, slice(f0, f1))}
         res["speed_mean"] = _r(np.mean(speed[f0:f1]), 2)
 
         for ck in mv.checks:
@@ -114,19 +140,23 @@ def analyze(H: np.ndarray, R: np.ndarray, fps: float) -> dict:
             "seconds": _r(m.sum() / fps, 1),
             "speed_mean": _r(speed[m].mean(), 2),
             "hnp": POS.hnp_summary(hnp["nasal_deg"][m]),
-            "rider_lean_deg": _r(np.nanmean(rider["lean_deg"][m]), 1),
-            "rider_bounce_cm": _r(100 * np.nanstd(rider["bounce_m"][m]), 1),
-            "hand_jitter_cm": _r(100 * np.nanmean(rider["hand_jitter_m"][m]), 1),
+            "rider_lean_deg": _nm(rider["lean_deg"][m]),
+            "rider_bounce_cm": _nsd(rider["bounce_m"][m], 100),
+            "hand_jitter_cm": _nm(rider["hand_jitter_m"][m], 100),
+            **{f"rider_{k}": v for k, v in _leg(rider, m).items()},
         }
     return {
         "fps": fps, "n_frames": int(len(xy)), "duration_s": _r(len(xy) / fps, 1),
         "movements": movs, "by_gait": by_gait,
         "events": {"caress": [{**e, "t": _r(e["f0"] / fps, 1)} for e in caress],
-                   "two_hands": [{**e, "t": _r(e["f0"] / fps, 1)} for e in two_hands]},
+                   "two_hands": [{**e, "t": _r(e["f0"] / fps, 1)} for e in two_hands],
+                   "fall": [{**e, "t": _r(e["f0"] / fps, 1)} for e in falls]},
+        "rider_present": rider_present,
         "transitions": [{**t, "t": _r(t["f"] / fps, 1)} for t in trans],
         "strides": strides,
         "series": {"labels": labels, "speed": speed, "hnp": hnp["nasal_deg"], "lean": rider["lean_deg"],
-                   "bounce": rider["bounce_m"], "hand": rider["hand_jitter_m"], "xy": xy},
+                   "bounce": rider["bounce_m"], "hand": rider["hand_jitter_m"], "heel": rider["heel_down_deg"],
+                   "leg_offset": rider["leg_offset_m"], "xy": xy},
         "segments": segs,
     }
 

@@ -19,7 +19,6 @@ Dejar un caballo fuera (p. ej. ID_1) para medir con validate_pferd.py sobre un c
 from __future__ import annotations
 
 import argparse
-import csv
 import sys
 from pathlib import Path
 
@@ -28,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
 
+from roca.dlc_io import export_video_labels  # noqa: E402
 from roca.pferd import find_trials, load_kp2d, load_mapping, to_roca  # noqa: E402
 from roca.skeleton import HORSE_KP  # noqa: E402
 
@@ -55,8 +55,6 @@ def cmd_inspect(a):
 
 
 def cmd_convert(a):
-    import cv2
-
     mapping = load_mapping(a.mapping)
     out = Path(a.out)
     trials = [t for t in find_trials(a.dataset) if t["video"].exists()]
@@ -75,36 +73,9 @@ def cmd_convert(a):
         if len(good) == 0:
             continue
         name = f"{t['subject']}_{t['trial']}_{t['cam']}"
-        folder = out / name
-        folder.mkdir(parents=True, exist_ok=True)
-        want = set(int(x) for x in good)
-        cap = cv2.VideoCapture(str(t["video"]))
-        rows, f = [], 0
-        last = max(want)
-        while f <= last:
-            ok = cap.grab()
-            if not ok:
-                break
-            if f in want:
-                ok, img = cap.retrieve()
-                if ok:
-                    fn = f"img{f:05d}.png"
-                    cv2.imwrite(str(folder / fn), img)
-                    vals = []
-                    for j in range(len(HORSE_KP)):
-                        x, y = kp[f, j]
-                        vals += ["", ""] if np.isnan(x) else [f"{x:.2f}", f"{y:.2f}"]
-                    rows.append(["labeled-data", name, fn, *vals])
-            f += 1
-        cap.release()
-        with open(folder / f"CollectedData_{a.scorer}.csv", "w", newline="") as fh:
-            w = csv.writer(fh)
-            w.writerow(["scorer", "", "", *[a.scorer] * (2 * len(HORSE_KP))])
-            w.writerow(["bodyparts", "", "", *[n for n in HORSE_KP for _ in (0, 1)]])
-            w.writerow(["coords", "", "", *["x", "y"] * len(HORSE_KP)])
-            w.writerows(rows)
-        total += len(rows)
-        print(f"  {name}: {len(rows)} frames")
+        n = export_video_labels(t["video"], good, kp[good], out / name, HORSE_KP, a.scorer)
+        total += n
+        print(f"  {name}: {n} frames")
     print(f"\n{total} frames etiquetados en {out}. Siguiente paso: training/train_horse.py")
 
 

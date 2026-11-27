@@ -132,6 +132,7 @@ IDEAL_PROFILE = {
     "lean_other": 1.0,
     "bounce_movs": {},           # {mov: amplitud extra en m} rebote del jinete
     "hand_jitter": 0.012,
+    "heel_down_deg": 12.0,       # pie: + talón más bajo que la punta (correcto), - talón subido
     "caress": [],                # [(mov, fracción_inicio, duración_s)]
 }
 
@@ -149,6 +150,7 @@ DEMO_PROFILE = {
     "lean_canter": 13.0,
     "bounce_movs": {7: 0.045},
     "hand_jitter": 0.02,
+    "heel_down_deg": 2.0,        # talón casi a la altura de la punta
     "caress": [(10, 0.25, 1.6)],
 }
 

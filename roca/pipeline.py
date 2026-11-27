@@ -18,6 +18,7 @@ from .analysis import analyze
 from .camera import Camera
 from .scoring import score
 from .skeleton import HORSE_KP, RIDER_KP
+from .smoothing import kalman_smooth, observation_sigma, q_for_names
 from .triangulation import fill_and_smooth, triangulate
 
 N_H = len(HORSE_KP)
@@ -32,15 +33,31 @@ def side_vector() -> np.ndarray:
     return np.array(s)
 
 
-def triangulate_session(rig: list[Camera], uv: np.ndarray, fps: float, thr_px: float = 12.0) -> dict:
-    """uv (C,F,J,2) detecciones 2D -> puntos 3D suavizados (F,J,3)."""
+def triangulate_session(rig: list[Camera], uv: np.ndarray, fps: float, thr_px: float = 12.0,
+                        smoother: str | dict = "butterworth", names: list[str] | None = None) -> dict:
+    """uv (C,F,J,2) detecciones 2D -> puntos 3D suavizados (F,J,3).
+
+    smoother: "butterworth" (paso bajo 8 Hz, el del PoC) | "kalman" | {"type": "kalman", "q_scale": 1.0, "gate": 5.0}.
+    Con Kalman se devuelve además "X_std" (F,J): desviación típica posterior en metros.
+    """
     C, F, J, _ = uv.shape
     Ps = np.stack([c.P for c in rig])
     X, n_in, err = triangulate(Ps, uv.reshape(C, F * J, 2), thr_px=thr_px)
     X = X.reshape(F, J, 3)
+    n_in, err = n_in.reshape(F, J), err.reshape(F, J)
     raw_valid = ~np.isnan(X[..., 0])
-    Xs = fill_and_smooth(X, fps)
-    return {"X": Xs, "X_raw": X, "n_inliers": n_in.reshape(F, J), "reproj_px": err.reshape(F, J), "raw_valid": raw_valid}
+    out = {"X_raw": X, "n_inliers": n_in, "reproj_px": err, "raw_valid": raw_valid}
+    sm = {"type": smoother} if isinstance(smoother, str) else dict(smoother)
+    if sm.get("type", "butterworth") == "kalman":
+        names = names or (HORSE_KP + RIDER_KP)[:J]
+        sig = observation_sigma(X, err, n_in, rig, floor_px=float(sm.get("floor_px", 1.5)))
+        k = kalman_smooth(X, sig, fps, q_for_names(names, float(sm.get("q_scale", 1.0))), gate=float(sm.get("gate", 5.0)))
+        out.update({"X": k["X"], "X_std": np.sqrt(k["var"]), "kalman_rejected": k["rejected"]})
+    elif sm.get("type", "butterworth") == "butterworth":
+        out["X"] = fill_and_smooth(X, fps, cutoff_hz=float(sm.get("cutoff_hz", 8.0)))
+    else:
+        raise ValueError(f"Suavizado desconocido: {smoother!r} (butterworth | kalman)")
+    return out
 
 
 def run_poc(profile: dict, seed: int = 7, n_cams: int = 6, fps: float = 50.0, verbose: bool = True) -> dict:

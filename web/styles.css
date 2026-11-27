@@ -234,6 +234,10 @@ tfoot td { font-weight: 650; border-bottom: 0; }
 .chart .seg-lbl { font-size: 10.5px; fill: #ffffff; pointer-events: none; }
 .chart .seg-lbl.dark { fill: #0b0b0b; }
 .scroll-x { overflow-x: auto; }
+.judge-in { width: 64px; text-align: right; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.pv-bar input[type="text"], .pv-bar input[type="number"] { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.judge-mid { background: color-mix(in srgb, var(--warning) 32%, transparent); border-radius: 4px; padding: 0 4px; font-weight: 600; }
+.judge-far { color: var(--critical); font-weight: 650; }
 .pv-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
 .pv-bar select { max-width: 100%; }
 .pv-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text-secondary); }

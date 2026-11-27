@@ -15,6 +15,7 @@ Ejemplos:
     python scripts/validate_pferd.py --dataset data/PFERD/dataset --subject ID_1 --trial 20201128_ID_1_0007 \
         --source gt --noise-px 3 --dropout 0.1 --out data/validacion/gt_ruido3.json
     python scripts/validate_pferd.py ... --source detector --horse dlc_project --config modelos/.../config.yaml
+    python scripts/validate_pferd.py ... --smoother kalman --q-scale 1.0      # suavizado con incertidumbre
 """
 from __future__ import annotations
 
@@ -98,6 +99,9 @@ def main():
     ap.add_argument("--stride", type=int, default=1)
     ap.add_argument("--min-conf", type=float, default=0.4)
     ap.add_argument("--thr-px", type=float, default=20.0, help="umbral RANSAC (PFERD es 1920x1088 con cámaras a ~15 m)")
+    ap.add_argument("--smoother", choices=["butterworth", "kalman"], default="butterworth",
+                    help="suavizado temporal 3D (kalman: roca/smoothing.py, con incertidumbre por punto)")
+    ap.add_argument("--q-scale", type=float, default=1.0, help="con --smoother kalman: escala de la aceleración permitida")
     ap.add_argument("--session-dir", help="carpeta de trabajo (por defecto data/validacion/<subject>_<trial>)")
     ap.add_argument("--out", help="JSON con los resultados")
     ap.add_argument("--save-3d", help="npz con X (reconstrucción), G (mocap) y frames")
@@ -110,9 +114,11 @@ def main():
         horse_cfg["config"] = str(Path(a.config).resolve())
     if a.device:
         horse_cfg["device"] = a.device
+    smoother = {"type": "kalman", "q_scale": a.q_scale} if a.smoother == "kalman" else "butterworth"
     sdir = Path(a.session_dir or ROOT / "data" / "validacion" / f"{a.subject}_{a.trial}")
     sp = write_session(a.dataset, a.subject, a.trial, sdir, cams=a.cams.split(",") if a.cams else None,
-                       horse=horse_cfg, clip=tuple(a.clip) if a.clip else None, start_frame=a.start, stop_frame=a.stop, stride=a.stride, min_conf=a.min_conf, thr_px=a.thr_px)
+                       horse=horse_cfg, clip=tuple(a.clip) if a.clip else None, start_frame=a.start, stop_frame=a.stop, stride=a.stride, min_conf=a.min_conf, thr_px=a.thr_px,
+                       smoother=smoother)
     cfg = load_session(sp)
     kp2d = {c["video"]: c["kp2d"] for c in json.loads(sp.read_text())["cameras"]}
     frame0 = cfg["pferd"]["frame0"]
@@ -134,12 +140,23 @@ def main():
         "dataset": "PFERD", "subject": a.subject, "trial": a.trial, "source": a.source,
         "detector": cfg["detectors"]["horse"], "n_cams": len(rec["rig"]), "cams": [c.name for c in rec["rig"]],
         "n_frames": int(len(frames)), "pferd_frames": [int(frames[0] + frame0), int(frames[-1] + frame0)], "fps": rec["fps"], "noise_px": a.noise_px, "dropout": a.dropout,
+        "smoother": smoother,
         "derived_points": rec["derived"],
         "reproj_px": _r(np.nanmean(rec["rec"]["reproj_px"][:, :len(HORSE_KP)]), 2),
         "mean_views": _r(np.nanmean(np.where(rec["rec"]["raw_valid"], rec["rec"]["n_inliers"], np.nan)[:, :len(HORSE_KP)]), 2),
         "error_3d": errors_3d(X, G, rec["derived"]),
         "seconds": round(time.time() - t0, 1),
     }
+    if "X_std" in rec["rec"]:
+        # ¿la incertidumbre del Kalman es honesta? Con error gaussiano de σ por eje, el error 3D medio
+        # esperado es 1,596·σ: ratio ≈ 1 bien calibrado, > 1 demasiado optimista, < 1 demasiado prudente.
+        std = rec["rec"]["X_std"][:, :len(HORSE_KP)] * 100
+        e = np.linalg.norm(X - G, axis=-1) * 100
+        ok = np.isfinite(std) & np.isfinite(e)
+        if ok.sum() > 2:
+            res["uncertainty"] = {"mean_std_cm": _r(np.mean(std[ok]), 2),
+                                  "calibration_ratio": _r(np.mean(e[ok]) / (1.596 * np.mean(std[ok])), 2),
+                                  "corr_std_err": _r(np.corrcoef(std[ok], e[ok])[0, 1], 2)}
     if a.source == "detector":
         # uv de la sesión está sin distorsión; se compara con PFERD también sin distorsión
         from roca.calibration import load_camera, undistort_points
@@ -161,6 +178,10 @@ def main():
           f"<5 cm {e['pct_under_5cm']}% · cobertura {e['coverage_pct']}%")
     print("  Por grupo: " + ", ".join(f"{g} {v} cm" for g, v in e["by_group_cm"].items()))
     print(f"  Reproyección {res['reproj_px']} px · vistas por punto {res['mean_views']}")
+    if "uncertainty" in res:
+        u = res["uncertainty"]
+        print(f"  Kalman: σ media {u['mean_std_cm']} cm · ratio error/σ {u['calibration_ratio']} (≈1 bien calibrado) · "
+              f"correlación σ-error {u['corr_std_err']}")
     if "error_2d" in res:
         print(f"  Detector 2D: {res['error_2d']['mean_px']} px de media · PCK@20px {res['error_2d']['pck20_pct']}% · "
               f"detectado {res['error_2d']['detected_pct']}%")

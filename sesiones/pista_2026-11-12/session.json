@@ -1,0 +1,38 @@
+{
+ "rider": "",
+ "horse": "",
+ "cameras": [
+  {
+   "name": "CAM_IPHONE",
+   "video": "videos/CAM_IPHONE.mp4",
+   "calibration": "calib/CAM_IPHONE.json",
+   "offset_frames": 0
+  },
+  {
+   "name": "CAM_SAMSUNG",
+   "video": "videos/CAM_SAMSUNG.mp4",
+   "calibration": "calib/CAM_SAMSUNG.json",
+   "offset_frames": 0
+  }
+ ],
+ "sync": {
+  "method": "offsets"
+ },
+ "start_frame": 240,
+ "stop_frame": 12780,
+ "stride": 1,
+ "min_conf": 0.4,
+ "thr_px": 12,
+ "smoother": "butterworth",
+ "detectors": {
+  "horse": {
+   "type": "rider_guided",
+   "detector_name": "fasterrcnn_mobilenet_v3_large_fpn"
+  },
+  "rider": {
+   "type": "rtmpose",
+   "model": "wholebody"
+  }
+ },
+ "work_dir": "work"
+}

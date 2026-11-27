@@ -15,7 +15,20 @@ from scipy.signal import butter, filtfilt
 
 
 def _dlt(Ps: np.ndarray, uv: np.ndarray, w: np.ndarray) -> np.ndarray:
-    """DLT por lotes. Ps (C,3,4), uv (C,N,2), w (C,N) pesos -> X (N,3)."""
+    """DLT por lotes. Ps (C,3,4), uv (C,N,2), w (C,N) pesos -> X (N,3).
+
+    La solución es el vector singular derecho de A con menor valor singular, que es el autovector
+    de AᵀA (4x4) con menor autovalor: mismo resultado que la SVD de A, pero mucho más rápido
+    (eigh sobre matrices 4x4 en lugar de SVD sobre 2C x 4).
+    """
+    _, V = np.linalg.eigh(_normal_matrix(Ps, uv, w))  # autovalores en orden ascendente
+    Xh = V[:, :, 0]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return Xh[:, :3] / Xh[:, 3:4]
+
+
+def _normal_matrix(Ps: np.ndarray, uv: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """AᵀA (N,4,4) del sistema DLT con filas normalizadas y ponderadas."""
     u = np.nan_to_num(uv[..., 0])[..., None]
     v = np.nan_to_num(uv[..., 1])[..., None]
     rows_u = u * Ps[:, None, 2, :] - Ps[:, None, 0, :]  # (C,N,4)
@@ -23,12 +36,57 @@ def _dlt(Ps: np.ndarray, uv: np.ndarray, w: np.ndarray) -> np.ndarray:
     A = np.concatenate([rows_u, rows_v], axis=0)  # (2C,N,4)
     ww = np.concatenate([w, w], axis=0)[..., None]
     norm = np.linalg.norm(A, axis=-1, keepdims=True) + 1e-12
-    A = (A / norm) * ww
-    A = np.transpose(A, (1, 0, 2))  # (N,2C,4)
-    _, _, Vt = np.linalg.svd(A)
-    Xh = Vt[:, -1, :]
+    A = np.transpose((A / norm) * ww, (1, 0, 2))  # (N,2C,4)
+    return np.transpose(A, (0, 2, 1)) @ A
+
+
+def _dlt_inhomogeneous(Ps: np.ndarray, uv: np.ndarray) -> np.ndarray:
+    """DLT inhomogénea (X₄ = 1) resuelta en forma cerrada (regla de Cramer, sin LAPACK).
+
+    Para las hipótesis de RANSAC con 2 cámaras: con rayos casi concurrentes coincide con la DLT
+    homogénea a efectos de clasificar inliers, y es ~10 veces más rápida. Ps (C,3,4), uv (C,N,2) -> (N,3).
+    """
+    M = _normal_matrix(Ps, uv, np.ones(uv.shape[:2]))
+    c0, c1, c2, b = M[:, :3, 0], M[:, :3, 1], M[:, :3, 2], -M[:, :3, 3]
+    c12 = np.cross(c1, c2)
+    det = np.sum(c0 * c12, axis=1)
     with np.errstate(divide="ignore", invalid="ignore"):
-        return Xh[:, :3] / Xh[:, 3:4]
+        X = np.stack([np.sum(b * c12, axis=1), np.sum(c0 * np.cross(b, c2), axis=1),
+                      np.sum(c0 * np.cross(c1, b), axis=1)], axis=1) / det[:, None]
+    return X
+
+
+def _fundamental(P1: np.ndarray, P2: np.ndarray) -> np.ndarray:
+    """Matriz fundamental F (x2ᵀ F x1 = 0) a partir de dos matrices de proyección."""
+    C1 = np.linalg.svd(P1)[2][-1]                      # centro de la cámara 1 (núcleo de P1)
+    e2 = P2 @ C1
+    ex = np.array([[0, -e2[2], e2[1]], [e2[2], 0, -e2[0]], [-e2[1], e2[0], 0]])
+    F = ex @ P2 @ np.linalg.pinv(P1)
+    return F / np.linalg.norm(F)
+
+
+def _epipolar_correct(F: np.ndarray, uv1: np.ndarray, uv2: np.ndarray, iters: int = 3) -> tuple[np.ndarray, np.ndarray]:
+    """Corrige el mínimo dos píxeles correspondientes para que cumplan la geometría epipolar
+    (pasos de Sampson iterados; para correcciones de pocos píxeles coincide con Hartley-Sturm).
+
+    Con los puntos corregidos los dos rayos se cortan y cualquier DLT da el triangulado óptimo. Sin esto,
+    con dos cámaras de rayos casi paralelos (poca separación, objeto lejos) la DLT lineal coloca el punto a
+    una profundidad arbitraria y su error de reproyección puede superar el umbral aunque las detecciones
+    sean coherentes. uv1, uv2 (N,2) -> (N,2), (N,2).
+    """
+    x1, x2 = uv1.astype(float).copy(), uv2.astype(float).copy()
+    for _ in range(iters):
+        h1 = np.c_[x1, np.ones(len(x1))]
+        h2 = np.c_[x2, np.ones(len(x2))]
+        Fx1 = h1 @ F.T                                   # (N,3) = F x1
+        Ftx2 = h2 @ F                                    # (N,3) = Fᵀ x2
+        e = np.sum(h2 * Fx1, axis=1)
+        den = Fx1[:, 0] ** 2 + Fx1[:, 1] ** 2 + Ftx2[:, 0] ** 2 + Ftx2[:, 1] ** 2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            k = np.where(den > 0, e / den, 0.0)[:, None]
+        x1 = x1 - k * Ftx2[:, :2]                        # paso de Newton hacia la curva epipolar
+        x2 = x2 - k * Fx1[:, :2]
+    return x1, x2
 
 
 def _reproj_err(Ps: np.ndarray, X: np.ndarray, uv: np.ndarray) -> np.ndarray:
@@ -59,30 +117,41 @@ def triangulate(Ps: np.ndarray, uv: np.ndarray, thr_px: float = 10.0, chunk: int
         best_cnt = np.zeros(n, dtype=int)
         best_err = np.full(n, np.inf)
         best_mask = np.zeros((C, n), dtype=bool)
+        best_X = np.full((n, 3), np.nan)
         for i, j in pairs:
-            ok = valid[i] & valid[j]
-            if not ok.any():
+            # sólo los puntos que ven las dos cámaras del par (el resto no cambia)
+            sub = np.where(valid[i] & valid[j])[0]
+            if len(sub) == 0:
                 continue
-            sub = np.where(ok)[0]
-            Xp = np.full((n, 3), np.nan)
-            # hipótesis con sólo 2 cámaras: sistema 4x4 por punto
-            Xp[sub] = _dlt(Ps[[i, j]], uvc[[i, j]][:, sub], np.ones((2, len(sub))))
-            err = _reproj_err(Ps, np.nan_to_num(Xp), uvc)
-            err[:, ~ok] = np.inf
-            inl = valid & (err < thr_px)
+            # hipótesis con sólo 2 cámaras: se corrigen los dos píxeles a la geometría epipolar
+            # (triangulación óptima) y se cortan los rayos con un sistema 4x4 por punto
+            u1, u2 = _epipolar_correct(_fundamental(Ps[i], Ps[j]), uvc[i, sub], uvc[j, sub])
+            Xp = _dlt_inhomogeneous(Ps[[i, j]], np.stack([u1, u2]))
+            err = _reproj_err(Ps, np.nan_to_num(Xp), uvc[:, sub])
+            inl = valid[:, sub] & (err < thr_px)
             cnt = inl.sum(0)
             merr = np.where(inl, err, 0).sum(0) / np.maximum(cnt, 1)
-            better = ok & ((cnt > best_cnt) | ((cnt == best_cnt) & (merr < best_err)))
-            best_cnt = np.where(better, cnt, best_cnt)
-            best_err = np.where(better, merr, best_err)
-            best_mask[:, better] = inl[:, better]
-        good = best_cnt >= 2
-        Xf = _dlt(Ps, uvc, best_mask.astype(float))
-        Xf[~good] = np.nan
-        err = _reproj_err(Ps, np.nan_to_num(Xf), uvc)
+            better = (cnt > best_cnt[sub]) | ((cnt == best_cnt[sub]) & (merr < best_err[sub]))
+            upd = sub[better]
+            best_cnt[upd] = cnt[better]
+            best_err[upd] = merr[better]
+            best_mask[:, upd] = inl[:, better]
+            best_X[upd] = Xp[better]
+        good = np.where(best_cnt >= 2)[0]
+        Xf = np.full((n, 3), np.nan)
+        ef = np.full(n, np.nan)
+        if len(good):
+            m = best_mask[:, good]
+            Xg = _dlt(Ps, uvc[:, good], m.astype(float))
+            # con sólo dos vistas inlier la DLT lineal no es óptima: se queda la hipótesis del par
+            two = best_cnt[good] == 2
+            Xg[two] = best_X[good[two]]
+            err = _reproj_err(Ps, np.nan_to_num(Xg), uvc[:, good])
+            Xf[good] = Xg
+            ef[good] = np.where(m, err, 0).sum(0) / best_cnt[good]
         X_out[sl] = Xf
-        n_in[sl] = np.where(good, best_cnt, 0)
-        e_out[sl] = np.where(good, np.where(best_mask, err, 0).sum(0) / np.maximum(best_cnt, 1), np.nan)
+        n_in[sl] = np.where(best_cnt >= 2, best_cnt, 0)
+        e_out[sl] = ef
     return X_out, n_in, e_out
 
 

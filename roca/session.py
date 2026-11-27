@@ -17,7 +17,9 @@ Ejemplo de session.json (rutas relativas al propio fichero):
   "stride": 1,                               // 2 = analizar un frame de cada dos (más rápido)
   "min_conf": 0.4,
   "thr_px": 12,                              // umbral de RANSAC (px); subir con cámaras de menos resolución o detector ruidoso
-  "detectors": {"horse": {"type": "superanimal"}, "rider": {"type": "rtmpose", "mode": "balanced"}},
+  "smoother": "butterworth",                 // o "kalman" / {"type": "kalman", "q_scale": 1.0} (roca/smoothing.py)
+  "detectors": {"horse": {"type": "superanimal"},
+                "rider": {"type": "rtmpose", "model": "wholebody", "track": true}},  // ver detectors/rider.py
   "work_dir": "work"
 }
 """
@@ -114,6 +116,25 @@ def detect_cached(det, det_cfg: dict, video: str, frames: np.ndarray, cache: Pat
     return kp, conf
 
 
+def detect_guided_cached(det, det_cfg: dict, video: str, frames: np.ndarray, cache: Path, log=print,
+                         label: str = "") -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Como detect_cached, para el detector conjunto caballo+jinete ("rider_guided"): guarda dos ficheros,
+    <cámara>_horse_<clave>.npz y <cámara>_rider_<clave>.npz, con el mismo formato que los detectores separados."""
+    token = det.cache_token() if hasattr(det, "cache_token") else ""
+    key = _cache_key(det_cfg, frames, video, token)
+    fh, fr = cache / f"{label}_horse_{key}.npz", cache / f"{label}_rider_{key}.npz"
+    if fh.exists() and fr.exists():
+        a, b = np.load(fh), np.load(fr)
+        return a["kp"], a["conf"], b["kp"], b["conf"]
+    t0 = time.time()
+    hk, hc, rk, rc = det.detect_video(video, [int(x) for x in frames])
+    cache.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(fh, kp=hk, conf=hc, frames=frames)
+    np.savez_compressed(fr, kp=rk, conf=rc, frames=frames)
+    log(f"  {label} (caballo guiado por el jinete): {len(frames)} frames en {time.time() - t0:.0f} s")
+    return hk, hc, rk, rc
+
+
 def assemble_uv(horse: list[tuple[np.ndarray, np.ndarray]], rider: list[tuple[np.ndarray, np.ndarray]],
                 cams: list, dists: list, min_conf: float) -> np.ndarray:
     """-> uv (C, F, 40, 2) sin distorsión, NaN donde la confianza es baja."""
@@ -167,11 +188,24 @@ def reconstruct(cfg: dict, detectors: dict | None = None, log=print) -> dict:
     log(f"[1/4] {len(rig)} cámaras, {len(base)} frames a {fps:g} fps ({len(base) / fps:.0f} s)")
 
     work = Path(cfg["work_dir"])
-    dets = detectors or {k: DET.build(k, cfg["detectors"][k], work) for k in ("horse", "rider")}
+    guided = cfg["detectors"].get("horse", {}).get("type") == "rider_guided"
+    if detectors is not None:
+        dets = detectors
+    elif guided:
+        dets = {"guided": DET.build_guided(cfg["detectors"]["horse"], cfg["detectors"].get("rider", {}))}
+    else:
+        dets = {k: DET.build(k, cfg["detectors"][k], work) for k in ("horse", "rider")}
     cache = work / "detections"
     horse, rider = [], []
     log("[2/4] Detección 2D")
     for c, frames in zip(cams_cfg, per_cam):
+        if "guided" in dets:
+            hk, hc, rk, rc = detect_guided_cached(dets["guided"], {"horse": cfg["detectors"].get("horse", {}),
+                                                                    "rider": cfg["detectors"].get("rider", {})},
+                                                  c["video"], frames, cache, log=log, label=c["name"])
+            horse.append((hk, hc))
+            rider.append((rk, rc))
+            continue
         hk, hc = detect_cached(dets["horse"], cfg["detectors"].get("horse", {}), c["video"], frames, cache,
                                log=log, label=f"{c['name']}_horse")
         rk, rc = detect_cached(dets["rider"], cfg["detectors"].get("rider", {}), c["video"], frames, cache,
@@ -181,13 +215,14 @@ def reconstruct(cfg: dict, detectors: dict | None = None, log=print) -> dict:
 
     uv = assemble_uv(horse, rider, rig, dists, cfg["min_conf"])
     t0 = time.time()
-    rec = triangulate_session(rig, uv, fps, thr_px=float(cfg.get("thr_px", 12.0)))
+    rec = triangulate_session(rig, uv, fps, thr_px=float(cfg.get("thr_px", 12.0)),
+                              smoother=cfg.get("smoother", "butterworth"), names=ALL_KP)
     X = rec["X"]
     derived = derive_missing(X)
     log(f"[3/4] Triangulación en {time.time() - t0:.0f} s: reproyección media {np.nanmean(rec['reproj_px']):.2f} px, "
         f"cobertura {rec['raw_valid'].mean() * 100:.0f}%" + (f"; derivados: {', '.join(derived)}" if derived else ""))
-    return {"X": X, "rec": rec, "uv": uv, "rig": rig, "fps": fps, "frames": base, "offsets": offsets,
-            "derived": derived, "quality": quality(rec, uv, rig, derived)}
+    return {"X": X, "rec": rec, "uv": uv, "rig": rig, "dists": dists, "fps": fps, "frames": base, "offsets": offsets,
+            "per_cam_frames": per_cam, "derived": derived, "quality": quality(rec, uv, rig, derived)}
 
 
 def _nanmean(a: np.ndarray, nd: int = 2) -> float | None:
@@ -221,14 +256,37 @@ def quality(rec: dict, uv: np.ndarray, rig: list, derived: list[str]) -> dict:
         }
 
 
-def run_session(cfg: dict, detectors: dict | None = None, log=print) -> dict:
+def save_reconstruction(rec: dict, path: str | Path) -> Path:
+    """reconstruction.npz con el mismo contenido que `run_video.py --solo-3d`."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, X=rec["X"], fps=rec["fps"], frames=rec["frames"], offsets=rec["offsets"],
+                        reproj_px=rec["rec"]["reproj_px"], n_inliers=rec["rec"]["n_inliers"])
+    return path
+
+
+def run_session(cfg: dict, detectors: dict | None = None, log=print, save_npz: str | Path | None = None) -> dict:
+    """save_npz: guarda la reconstrucción ANTES de analizar, para no perder el 3D si el análisis falla.
+    Si la trayectoria no sigue la reprise (`segmentation` no encuentra los ejercicios: clases libres), en vez de
+    fallar se analiza como sesión libre (`roca.free_session`): aires, postura y 3D, sin nota."""
     rec = reconstruct(cfg, detectors, log)
     X, fps = rec["X"], rec["fps"]
-    an = analyze(X[:, :N_H], X[:, N_H:], fps)
-    sc = score(an)
-    opp = opportunities(sc)
-    log(f"[4/4] Puntuación: {sc['total']}/{sc['max']} = {sc['percent']}%  ({len(opp)} áreas de mejora)")
+    if save_npz:
+        log(f"Reconstrucción 3D en {save_reconstruction(rec, save_npz)}")
+    try:
+        an = analyze(X[:, :N_H], X[:, N_H:], fps)
+        sc = score(an)
+        opp = opportunities(sc)
+        log(f"[4/4] Puntuación: {sc['total']}/{sc['max']} = {sc['percent']}%  ({len(opp)} áreas de mejora)")
+    except RuntimeError as e:
+        if not str(e).startswith("Ejercicio"):      # solo el "no se encontró" de roca/segmentation.py
+            raise
+        from .free_session import analyze_free, free_score
+        log(f"[4/4] AVISO: no se reconoce la reprise ({e}). Informe de sesión libre, sin nota.")
+        an = analyze_free(X[:, :N_H], X[:, N_H:], fps, reason=str(e))
+        sc = free_score(an)
+        opp = []
     calib = [{"name": c.name, "calib_points": c.meta.get("calib_points"), "calib_rmse_px": c.meta.get("calib_rmse_px"),
               "pos_err_cm": None} for c in rec["rig"]]
     return {"X": X, "rec": rec["rec"], "rig": rec["rig"], "calib": calib, "analysis": an, "score": sc,
-            "opportunities": opp, "validation": rec["quality"], "fps": fps}
+            "opportunities": opp, "validation": rec["quality"], "fps": fps, "work_dir": cfg.get("work_dir")}

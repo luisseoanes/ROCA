@@ -56,9 +56,16 @@ def main():
     cache = Path(cfg["work_dir"]) / "detections"
     det = {}
     for kind in ("horse", "rider"):
+        # La clave de la caché incluye la huella del detector (cache_token), que aquí no se conoce sin cargar
+        # el modelo: se prueba la clave sin huella y, si no está, el fichero más reciente con los mismos frames.
         f = cache / f"{a.camera}_{kind}_{_cache_key(cfg['detectors'].get(kind, {}), frames, cam['video'])}.npz"
         if not f.exists():
-            raise SystemExit(f"No hay detecciones guardadas ({f.name}). Ejecuta antes scripts/run_video.py --solo-3d")
+            same = [p for p in sorted(cache.glob(f"{a.camera}_{kind}_*.npz"), key=lambda p: p.stat().st_mtime, reverse=True)
+                    if np.array_equal(np.load(p)["frames"], frames)]
+            if not same:
+                raise SystemExit(f"No hay detecciones guardadas de {a.camera} ({kind}) para estos frames en {cache}. "
+                                 "Ejecuta antes scripts/run_video.py --solo-3d con la misma sesión")
+            f = same[0]
         det[kind] = np.load(f)
     pos = {int(f): k for k, f in enumerate(frames)}
     info = infos[ci]

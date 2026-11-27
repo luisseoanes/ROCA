@@ -10,6 +10,11 @@ Entrada: una o varias carpetas labeled-data/ (de pferd_to_dlc.py y/o frames prop
 GUI de DeepLabCut). Para producción hay que añadir 500-1000 frames propios de pista: PFERD está grabado
 en interior, sin jinete, y la pista real cambia luz, fondo y distancia.
 
+Rondas siguientes (pista): combinar PFERD + etiquetas manuales + pseudo-etiquetas y partir del modelo anterior:
+    python training/train_horse.py --project-dir modelos_r2 --labeled data/pferd_dlc/labeled-data \
+        data/etiquetado/labeled-data data/pseudo/labeled-data --epochs 20 --detector-epochs 3 \
+        --init-snapshot modelos/.../snapshot-best-060.pt --init-detector modelos/.../snapshot-detector-best-005.pt
+
 Uso:
     python training/train_horse.py --project-dir modelos --labeled data/pferd_dlc/labeled-data \
         --epochs 60 --detector-epochs 20 --device mps
@@ -41,10 +46,13 @@ def placeholder_video(path: Path, w: int, h: int) -> Path:
     return path
 
 
-def image_size(folders: list[Path]) -> tuple[int, int]:
+def image_size(folder: Path) -> tuple[int, int]:
     import cv2
 
-    img = cv2.imread(str(next(folders[0].glob("*.png"))))
+    f = next((p for ext in ("*.png", "*.jpg") for p in folder.glob(ext)), None)
+    if f is None:
+        raise SystemExit(f"{folder}: no hay imágenes")
+    img = cv2.imread(str(f))
     return img.shape[1], img.shape[0]
 
 
@@ -63,6 +71,9 @@ def main():
     ap.add_argument("--detector-batch-size", type=int, default=4)
     ap.add_argument("--save-epochs", type=int, default=10)
     ap.add_argument("--device", help="cpu | mps | cuda (por defecto, el que elija DeepLabCut)")
+    ap.add_argument("--init-snapshot", help="snapshot .pt de un modelo ROCA anterior desde el que continuar "
+                    "(ronda 2 con datos de pista: menos épocas que desde SuperAnimal)")
+    ap.add_argument("--init-detector", help="snapshot .pt del detector de cajas de ese modelo")
     ap.add_argument("--check-labels", action="store_true", help="dibuja las etiquetas para revisarlas (lento)")
     a = ap.parse_args()
 
@@ -77,7 +88,8 @@ def main():
     folders = [d for src in a.labeled for d in sorted(Path(src).iterdir()) if d.is_dir() and any(d.glob("CollectedData_*.csv"))]
     if not folders:
         raise SystemExit("No hay carpetas con CollectedData_*.csv")
-    w, h = image_size(folders)
+    sizes = {d: image_size(d) for d in folders}  # PFERD 1920x1088 y pista 4K pueden ir juntos
+    w, h = max(sizes.values())
     proj = Path(a.project_dir).resolve()
     dummy = placeholder_video(proj / "_placeholder" / "placeholder.mp4", w, h)
     config = deeplabcut.create_new_project(a.name, a.experimenter, [str(dummy)], working_directory=str(proj),
@@ -89,7 +101,8 @@ def main():
     cfg["bodyparts"] = HORSE_KP
     cfg["skeleton"] = [list(e) for e in HORSE_EDGES]
     # labeled-data/<carpeta> se asocia al vídeo <carpeta>.* de video_sets (no hace falta que exista)
-    cfg["video_sets"] = {str(Path(cfg["project_path"]) / "videos" / f"{d.name}.mp4"): {"crop": f"0, {w}, 0, {h}"} for d in folders}
+    cfg["video_sets"] = {str(Path(cfg["project_path"]) / "videos" / f"{d.name}.mp4"): {"crop": f"0, {sizes[d][0]}, 0, {sizes[d][1]}"}
+                         for d in folders}
     auxiliaryfunctions.write_config(config, cfg)
 
     dst = Path(cfg["project_path"]) / "labeled-data"
@@ -107,8 +120,9 @@ def main():
                 txt[0] = ",".join(["scorer", "", ""] + [a.experimenter] * (2 * len(HORSE_KP)))
                 (target / f"CollectedData_{a.experimenter}.csv").write_text("\n".join(txt) + "\n")
                 csvf.unlink()
-    n_img = sum(len(list(d.glob("*.png"))) for d in folders)
-    print(f"{len(folders)} vídeos, {n_img} frames etiquetados (scorers originales: {sorted(scorers)}), imágenes {w}x{h}")
+    n_img = sum(len(list(d.glob("*.png"))) + len(list(d.glob("*.jpg"))) for d in folders)
+    print(f"{len(folders)} vídeos, {n_img} frames etiquetados (scorers originales: {sorted(scorers)}), "
+          f"tamaños {sorted(set(sizes.values()))}")
 
     deeplabcut.convertcsv2h5(config, userfeedback=False)
     if a.check_labels:
@@ -126,9 +140,15 @@ def main():
     deeplabcut.create_training_dataset(config, net_type=net, augmenter_type="albumentations",
                                        engine=Engine.PYTORCH, userfeedback=False, **kwargs)
     train_kw = {"device": a.device} if a.device else {}
+    resume = {}
+    if a.init_snapshot:  # 2ª ronda: partir del modelo ya ajustado con PFERD (mismos 26 puntos)
+        resume["snapshot_path"] = str(Path(a.init_snapshot).resolve())
+    if a.init_detector:
+        resume["detector_path"] = str(Path(a.init_detector).resolve())
     deeplabcut.train_network(config, shuffle=1, epochs=a.epochs, batch_size=a.batch_size, save_epochs=a.save_epochs,
                              detector_epochs=0 if a.from_scratch else a.detector_epochs,
-                             detector_batch_size=a.detector_batch_size, detector_save_epochs=a.save_epochs, **train_kw)
+                             detector_batch_size=a.detector_batch_size, detector_save_epochs=a.save_epochs,
+                             **train_kw, **resume)
     deeplabcut.evaluate_network(config, shuffles=[1], plotting=False, per_keypoint_evaluation=True, **train_kw)
     print(f"\nModelo listo. En session.json: \"horse\": {{\"type\": \"dlc_project\", \"config\": \"{config}\"}}")
 

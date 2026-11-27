@@ -1,0 +1,661 @@
+{
+ "fecha": "2026-11-26 22:07",
+ "sesion": "sesiones/pista_2026-11-12",
+ "tramo_frames": [
+  8185,
+  8335
+ ],
+ "equipo": {
+  "cpu": "Apple M5",
+  "modelo": "Mac17,2",
+  "nucleos": "10",
+  "nucleos_rendimiento": "4",
+  "nucleos_eficiencia": "6",
+  "memoria_gb": 16.0,
+  "macos": "26.5.1",
+  "python": "3.12.16",
+  "onnxruntime": "1.31.1",
+  "proveedores": [
+   "CoreMLExecutionProvider",
+   "AzureExecutionProvider",
+   "CPUExecutionProvider"
+  ],
+  "torch": "2.15.0",
+  "carga_media_inicio": "{ 2.99 7.27 8.36 }",
+  "carga_media_fin": "{ 3.36 5.81 7.56 }"
+ },
+ "config": {
+  "rider_mode": "balanced",
+  "horse": "guided",
+  "horse_every": 2,
+  "device": "auto",
+  "rider_model": "wholebody",
+  "ort_provider": "coreml",
+  "torch_device": "mps",
+  "threads": 0,
+  "crop_px": 640,
+  "backend": "onnxruntime"
+ },
+ "hz_por_camara": [
+  37.8,
+  38.5
+ ],
+ "hz_caballo_por_camara": [
+  18.9,
+  19.2
+ ],
+ "infer_ms_p50": 24.4,
+ "infer_ms_p95": 42.3,
+ "una_camara": {
+  "hz_por_camara": [
+   45.9
+  ],
+  "hz_caballo_por_camara": [
+   23.0
+  ],
+  "infer_ms_p50": 21.1,
+  "infer_ms_p95": 34.3
+ },
+ "calidad": {
+  "CAM_IPHONE": {
+   "frames": 150,
+   "jinete_frames": 150,
+   "jinete_error_px_mediana": 0.39,
+   "caballo_frames": 150,
+   "caballo_error_px_mediana": 1.66,
+   "stats": {
+    "frames": 150,
+    "seguido": 149,
+    "busqueda": 1,
+    "sin_jinete": 0,
+    "omitido": 0,
+    "caballo_pose": 74,
+    "caballo_detector": 1,
+    "caballo_propagado": 75,
+    "caballo_no": 0
+   },
+   "cumple": true
+  },
+  "CAM_SAMSUNG": {
+   "frames": 150,
+   "jinete_frames": 150,
+   "jinete_error_px_mediana": 0.5,
+   "caballo_frames": 150,
+   "caballo_error_px_mediana": 2.51,
+   "stats": {
+    "frames": 150,
+    "seguido": 149,
+    "busqueda": 1,
+    "sin_jinete": 0,
+    "omitido": 0,
+    "caballo_pose": 74,
+    "caballo_detector": 1,
+    "caballo_propagado": 75,
+    "caballo_no": 0
+   },
+   "cumple": true
+  }
+ },
+ "alternativas": [
+  {
+   "nombre": "elegida: balanced + CoreML + SuperAnimal mps, caballo 1/2",
+   "config": {
+    "rider_mode": "balanced",
+    "horse": "guided",
+    "horse_every": 2,
+    "device": "auto"
+   },
+   "calidad": {
+    "CAM_IPHONE": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.39,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 1.66,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 74,
+      "caballo_detector": 1,
+      "caballo_propagado": 75,
+      "caballo_no": 0
+     },
+     "cumple": true
+    },
+    "CAM_SAMSUNG": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.5,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 2.51,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 74,
+      "caballo_detector": 1,
+      "caballo_propagado": 75,
+      "caballo_no": 0
+     },
+     "cumple": true
+    }
+   },
+   "una_camara": {
+    "hz_por_camara": [
+     45.9
+    ],
+    "hz_caballo_por_camara": [
+     23.0
+    ],
+    "infer_ms_p50": 21.1,
+    "infer_ms_p95": 34.3
+   },
+   "dos_camaras": {
+    "hz_por_camara": [
+     37.8,
+     38.5
+    ],
+    "hz_caballo_por_camara": [
+     18.9,
+     19.2
+    ],
+    "infer_ms_p50": 24.4,
+    "infer_ms_p95": 42.3
+   },
+   "cumple_calidad": true,
+   "cumple_8hz": true
+  },
+  {
+   "nombre": "caballo 1/3",
+   "config": {
+    "rider_mode": "balanced",
+    "horse": "guided",
+    "horse_every": 3,
+    "device": "auto"
+   },
+   "calidad": {
+    "CAM_IPHONE": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.39,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 1.97,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 49,
+      "caballo_detector": 1,
+      "caballo_propagado": 100,
+      "caballo_no": 0
+     },
+     "cumple": true
+    },
+    "CAM_SAMSUNG": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.5,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 2.9,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 49,
+      "caballo_detector": 1,
+      "caballo_propagado": 100,
+      "caballo_no": 0
+     },
+     "cumple": true
+    }
+   },
+   "una_camara": {
+    "hz_por_camara": [
+     52.6
+    ],
+    "hz_caballo_por_camara": [
+     16.8
+    ],
+    "infer_ms_p50": 10.9,
+    "infer_ms_p95": 36.1
+   },
+   "dos_camaras": {
+    "hz_por_camara": [
+     42.9,
+     42.0
+    ],
+    "hz_caballo_por_camara": [
+     13.7,
+     13.4
+    ],
+    "infer_ms_p50": 13.8,
+    "infer_ms_p95": 48.3
+   },
+   "cumple_calidad": true,
+   "cumple_8hz": true
+  },
+  {
+   "nombre": "caballo en cada frame",
+   "config": {
+    "rider_mode": "balanced",
+    "horse": "guided",
+    "horse_every": 1,
+    "device": "auto"
+   },
+   "calidad": {
+    "CAM_IPHONE": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.39,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 1.34,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 148,
+      "caballo_detector": 2,
+      "caballo_propagado": 0,
+      "caballo_no": 0
+     },
+     "cumple": true
+    },
+    "CAM_SAMSUNG": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.5,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 2.11,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 149,
+      "caballo_detector": 1,
+      "caballo_propagado": 0,
+      "caballo_no": 0
+     },
+     "cumple": true
+    }
+   },
+   "una_camara": {
+    "hz_por_camara": [
+     29.4
+    ],
+    "hz_caballo_por_camara": [
+     29.4
+    ],
+    "infer_ms_p50": 33.9,
+    "infer_ms_p95": 35.1
+   },
+   "dos_camaras": {
+    "hz_por_camara": [
+     21.1,
+     21.3
+    ],
+    "hz_caballo_por_camara": [
+     21.1,
+     21.3
+    ],
+    "infer_ms_p50": 47.1,
+    "infer_ms_p95": 51.9
+   },
+   "cumple_calidad": true,
+   "cumple_8hz": true
+  },
+  {
+   "nombre": "todo en CPU (onnxruntime CPU, torch cpu), caballo 1/2",
+   "config": {
+    "rider_mode": "balanced",
+    "horse": "guided",
+    "horse_every": 2,
+    "device": "cpu"
+   },
+   "calidad": {
+    "CAM_IPHONE": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.39,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 1.66,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 74,
+      "caballo_detector": 1,
+      "caballo_propagado": 75,
+      "caballo_no": 0
+     },
+     "cumple": true
+    },
+    "CAM_SAMSUNG": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.52,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 2.46,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 74,
+      "caballo_detector": 1,
+      "caballo_propagado": 75,
+      "caballo_no": 0
+     },
+     "cumple": true
+    }
+   },
+   "una_camara": {
+    "hz_por_camara": [
+     15.1
+    ],
+    "hz_caballo_por_camara": [
+     7.6
+    ],
+    "infer_ms_p50": 66.1,
+    "infer_ms_p95": 97.1
+   },
+   "dos_camaras": {
+    "hz_por_camara": [
+     9.4,
+     9.3
+    ],
+    "hz_caballo_por_camara": [
+     4.7,
+     4.6
+    ],
+    "infer_ms_p50": 81.6,
+    "infer_ms_p95": 178.0
+   },
+   "cumple_calidad": true,
+   "cumple_8hz": true
+  },
+  {
+   "nombre": "todo en CPU con 4 hilos por sesión",
+   "config": {
+    "rider_mode": "balanced",
+    "horse": "guided",
+    "horse_every": 2,
+    "device": "cpu",
+    "threads": 4
+   },
+   "calidad": {
+    "CAM_IPHONE": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.39,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 1.66,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 74,
+      "caballo_detector": 1,
+      "caballo_propagado": 75,
+      "caballo_no": 0
+     },
+     "cumple": true
+    },
+    "CAM_SAMSUNG": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.52,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 2.46,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 74,
+      "caballo_detector": 1,
+      "caballo_propagado": 75,
+      "caballo_no": 0
+     },
+     "cumple": true
+    }
+   },
+   "una_camara": {
+    "hz_por_camara": [
+     13.2
+    ],
+    "hz_caballo_por_camara": [
+     6.6
+    ],
+    "infer_ms_p50": 75.0,
+    "infer_ms_p95": 111.1
+   },
+   "dos_camaras": {
+    "hz_por_camara": [
+     10.3,
+     10.1
+    ],
+    "hz_caballo_por_camara": [
+     5.1,
+     5.1
+    ],
+    "infer_ms_p50": 75.5,
+    "infer_ms_p95": 161.5
+   },
+   "cumple_calidad": true,
+   "cumple_8hz": true
+  },
+  {
+   "nombre": "rtmlib lightweight (YOLOX-tiny 416 + RTMW-l-m)",
+   "config": {
+    "rider_mode": "lightweight",
+    "horse": "guided",
+    "horse_every": 2,
+    "device": "auto"
+   },
+   "calidad": {
+    "CAM_IPHONE": {
+     "frames": 150,
+     "jinete_frames": 0,
+     "jinete_error_px_mediana": null,
+     "caballo_frames": 0,
+     "caballo_error_px_mediana": null,
+     "stats": {
+      "frames": 150,
+      "seguido": 0,
+      "busqueda": 30,
+      "sin_jinete": 30,
+      "omitido": 120,
+      "caballo_pose": 0,
+      "caballo_detector": 0,
+      "caballo_propagado": 0,
+      "caballo_no": 30
+     },
+     "cumple": false
+    },
+    "CAM_SAMSUNG": {
+     "frames": 150,
+     "jinete_frames": 145,
+     "jinete_error_px_mediana": 0.94,
+     "caballo_frames": 145,
+     "caballo_error_px_mediana": 2.47,
+     "stats": {
+      "frames": 150,
+      "seguido": 144,
+      "busqueda": 2,
+      "sin_jinete": 1,
+      "omitido": 4,
+      "caballo_pose": 72,
+      "caballo_detector": 1,
+      "caballo_propagado": 72,
+      "caballo_no": 1
+     },
+     "cumple": true
+    }
+   },
+   "una_camara": {
+    "hz_por_camara": [
+     307.3
+    ],
+    "hz_caballo_por_camara": [
+     0.0
+    ],
+    "infer_ms_p50": 0.0,
+    "infer_ms_p95": 19.7
+   },
+   "dos_camaras": {
+    "hz_por_camara": [
+     248.1,
+     50.7
+    ],
+    "hz_caballo_por_camara": [
+     0.0,
+     25.4
+    ],
+    "infer_ms_p50": 7.5,
+    "infer_ms_p95": 32.5
+   },
+   "cumple_calidad": false,
+   "cumple_8hz": true
+  },
+  {
+   "nombre": "rtmlib performance (RTMW-x-l 384×288)",
+   "config": {
+    "rider_mode": "performance",
+    "horse": "guided",
+    "horse_every": 2,
+    "device": "auto"
+   },
+   "calidad": {
+    "CAM_IPHONE": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.62,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 1.68,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 74,
+      "caballo_detector": 1,
+      "caballo_propagado": 75,
+      "caballo_no": 0
+     },
+     "cumple": true
+    },
+    "CAM_SAMSUNG": {
+     "frames": 150,
+     "jinete_frames": 150,
+     "jinete_error_px_mediana": 0.73,
+     "caballo_frames": 150,
+     "caballo_error_px_mediana": 2.52,
+     "stats": {
+      "frames": 150,
+      "seguido": 149,
+      "busqueda": 1,
+      "sin_jinete": 0,
+      "omitido": 0,
+      "caballo_pose": 74,
+      "caballo_detector": 1,
+      "caballo_propagado": 75,
+      "caballo_no": 0
+     },
+     "cumple": true
+    }
+   },
+   "una_camara": {
+    "hz_por_camara": [
+     34.5
+    ],
+    "hz_caballo_por_camara": [
+     17.2
+    ],
+    "infer_ms_p50": 28.1,
+    "infer_ms_p95": 42.3
+   },
+   "dos_camaras": {
+    "hz_por_camara": [
+     28.1,
+     28.6
+    ],
+    "hz_caballo_por_camara": [
+     14.1,
+     14.3
+    ],
+    "infer_ms_p50": 36.4,
+    "infer_ms_p95": 49.5
+   },
+   "cumple_calidad": true,
+   "cumple_8hz": true
+  }
+ ],
+ "componentes_ms": {
+  "rtmw_balanced_cpu": {
+   "pose_ms": 36.7,
+   "yolox_ms": 77.0,
+   "personas_yolox": 1,
+   "dif_px_mediana_vs_balanced_cpu": 0.0
+  },
+  "rtmw_balanced_coreml": {
+   "pose_ms": 10.9,
+   "yolox_ms": 21.0,
+   "personas_yolox": 1,
+   "dif_px_mediana_vs_balanced_cpu": 0.0
+  },
+  "rtmw_lightweight_cpu": {
+   "pose_ms": 25.7,
+   "yolox_ms": 11.6,
+   "personas_yolox": 0,
+   "dif_px_mediana_vs_balanced_cpu": 2.03
+  },
+  "rtmw_lightweight_coreml": {
+   "pose_ms": 8.2,
+   "yolox_ms": 5.2,
+   "personas_yolox": 0,
+   "dif_px_mediana_vs_balanced_cpu": 2.03
+  },
+  "rtmw_performance_cpu": {
+   "pose_ms": 56.0,
+   "yolox_ms": 75.8,
+   "personas_yolox": 1,
+   "dif_px_mediana_vs_balanced_cpu": 1.56
+  },
+  "rtmw_performance_coreml": {
+   "pose_ms": 17.0,
+   "yolox_ms": 21.0,
+   "personas_yolox": 1,
+   "dif_px_mediana_vs_balanced_cpu": 1.56
+  },
+  "superanimal_cpu": {
+   "detector_mas_pose_ms": 155.3,
+   "solo_pose_ms": 47.1
+  },
+  "superanimal_mps": {
+   "detector_mas_pose_ms": 128.6,
+   "solo_pose_ms": 20.5
+  }
+ },
+ "comando": ".venv-dlc/bin/python scripts/fabrica/bench_live.py",
+ "nota": "Velocidad con frames ya decodificados en memoria (como tests/live/test_detect.py). Otros agentes pueden estar usando la CPU/GPU a la vez: ver carga_media_inicio/fin en equipo."
+}

@@ -105,10 +105,11 @@ def test_frame_plan_overlap():
 
 
 def test_skeleton_mappings_are_complete():
-    # Jinete: los 14 puntos de ROCA salen de COCO-17
+    # Jinete con COCO-17: todo menos el pie (talón y punta sólo con el modelo de cuerpo completo)
     kp = np.random.default_rng(0).uniform(0, 100, (17, 2))
     out, c = apply_mapping(COCO17, kp, np.ones(17), COCO_TO_ROCA, RIDER_KP)
-    assert not np.isnan(out).any() and c.min() == 1
+    missing = [n for n, p in zip(RIDER_KP, out) if np.isnan(p[0])]
+    assert sorted(missing) == ["L_heel", "L_toe", "R_heel", "R_toe"]
     assert np.allclose(out[RIDER_KP.index("neck")], kp[[5, 6]].mean(0))
     # Caballo SuperAnimal: todos los usados por las métricas existen (sólo faltan menudillos)
     out, _ = apply_mapping(SA_QUADRUPED, np.zeros((39, 2)), np.ones(39), SA_TO_ROCA, HORSE_KP)

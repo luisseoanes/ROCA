@@ -41,7 +41,7 @@ def main():
         print(f"Reconstrucción 3D en {out}")
         return
 
-    out = run_session(cfg)
+    out = run_session(cfg, save_npz=Path(cfg["work_dir"]) / "reconstruction.npz")
     meta = {"synthetic": False, "rider": cfg.get("rider", "Jinete"), "horse": cfg.get("horse", "Caballo"),
             "session": Path(cfg["_path"]).name}
     p1, p2 = write_web_data(out, a.web, meta)

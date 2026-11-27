@@ -2,7 +2,7 @@
 
 El esqueleto del caballo es un subconjunto compatible con los marcadores
 anatómicos habituales (y mapeable a las articulaciones de hSMAL / PFERD).
-El del jinete sigue un subconjunto de COCO-WholeBody / SMPL-X.
+El del jinete sigue un subconjunto de COCO-WholeBody / SMPL-X (cuerpo + talón y punta del pie).
 """
 
 HORSE_KP = [
@@ -29,6 +29,8 @@ HORSE_EDGES = [
 RIDER_KP = [
     "head", "neck", "L_shoulder", "R_shoulder", "L_elbow", "R_elbow",
     "L_hand", "R_hand", "L_hip", "R_hip", "L_knee", "R_knee", "L_ankle", "R_ankle",
+    # pie (COCO-WholeBody / RTMW): talón y punta, para "talón abajo" y posición del pie en el estribo
+    "L_heel", "R_heel", "L_toe", "R_toe",
 ]
 
 RIDER_EDGES = [
@@ -37,6 +39,8 @@ RIDER_EDGES = [
     ("R_shoulder", "R_elbow"), ("R_elbow", "R_hand"),
     ("L_shoulder", "L_hip"), ("R_shoulder", "R_hip"), ("L_hip", "R_hip"),
     ("L_hip", "L_knee"), ("L_knee", "L_ankle"), ("R_hip", "R_knee"), ("R_knee", "R_ankle"),
+    ("L_ankle", "L_heel"), ("L_heel", "L_toe"), ("L_ankle", "L_toe"),
+    ("R_ankle", "R_heel"), ("R_heel", "R_toe"), ("R_ankle", "R_toe"),
 ]
 
 LEGS = ["LF", "RF", "LH", "RH"]

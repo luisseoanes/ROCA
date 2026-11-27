@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ROCA · Etiquetado</title>
+  <link rel="stylesheet" href="label.css">
+</head>
+<body>
+  <header class="bar">
+    <b>ROCA · Etiquetado multivista</b>
+    <div class="nav">
+      <button id="prev" title="Frame anterior (←)">◀</button>
+      <span id="frame-pos">–</span>
+      <button id="next" title="Frame siguiente (→)">▶</button>
+      <label class="chk"><input type="checkbox" id="done"> Revisado <kbd>Espacio</kbd></label>
+      <label class="chk"><input type="checkbox" id="auto-adv" checked> Pasar al siguiente punto tras 2 clics</label>
+    </div>
+    <span id="progress" class="muted"></span>
+  </header>
+  <main>
+    <aside class="side">
+      <div id="joint-list"></div>
+      <div class="cur">
+        <div>Punto activo: <b id="cur-name">–</b></div>
+        <div id="cur-info" class="muted"></div>
+        <button id="absent" title="El punto no se ve en ninguna cámara (X)">No visible <kbd>X</kbd></button>
+      </div>
+      <div class="help muted">
+        <div><span class="dot auto"></span>Detector (sin revisar)</div>
+        <div><span class="dot manual"></span>Corregido a mano</div>
+        <div><span class="ring"></span>Tu clic en esa cámara</div>
+        <div><span class="epi"></span>Dónde puede estar (línea epipolar)</div>
+        <p>Clic: poner el punto activo en esa vista. Con 1 clic el punto se corrige sobre ese rayo; con 2 se triangula y se
+          proyecta a todas las cámaras. Clic derecho: quitar el clic de esa vista. Rueda: zoom. Arrastrar: mover.
+          <kbd>↑</kbd><kbd>↓</kbd> punto · <kbd>←</kbd><kbd>→</kbd> frame · <kbd>F</kbd> ampliar la vista bajo el ratón ·
+          <kbd>C</kbd> encuadrar el caballo · <kbd>R</kbd> imagen completa.</p>
+        <p>Marca el frame como revisado cuando todos los puntos estén bien: los naranjas que no toques se dan por buenos.</p>
+      </div>
+    </aside>
+    <section id="views" class="views"></section>
+  </main>
+  <script src="label.js"></script>
+</body>
+</html>

@@ -25,13 +25,15 @@ from roca.skeleton import HORSE_KP  # noqa: E402
 
 def label(r: dict) -> str:
     n = r["n_cams"]
+    sm = r.get("smoother") or "butterworth"
+    suf = " · Kalman" if (sm if isinstance(sm, str) else sm.get("type")) == "kalman" else ""
     if r["source"] == "gt":
         if not r.get("noise_px"):
-            return f"2D exacto · {n} cám."
-        return f"Simulado {r['noise_px']:g} px, {r['dropout']:.0%} pérdidas · {n} cám."
+            return f"2D exacto · {n} cám.{suf}"
+        return f"Simulado {r['noise_px']:g} px, {r['dropout']:.0%} pérdidas · {n} cám.{suf}"
     t = r["detector"].get("type")
     name = {"superanimal": "SuperAnimal sin ajustar", "dlc_project": "ROCA ajustado con PFERD"}.get(t, t)
-    return f"{name} · {n} cám."
+    return f"{name} · {n} cám.{suf}"
 
 
 def kind(r: dict) -> str:
@@ -98,6 +100,8 @@ def main():
                 "pct_under_5cm": e["pct_under_5cm"], "pct_under_10cm": e["pct_under_10cm"],
                 "coverage_pct": e["coverage_pct"], "by_group_cm": e["by_group_cm"], "by_point_cm": e["by_point_cm"],
                 "reproj_px": r["reproj_px"], "mean_views": r["mean_views"], "derived_points": r["derived_points"]}
+        if "uncertainty" in r:
+            item["uncertainty"] = r["uncertainty"]
         if "error_2d" in r:
             item["det_2d"] = {k: r["error_2d"][k] for k in ("mean_px", "pck20_pct", "detected_pct")}
             item["det_2d_by_point_px"] = {}

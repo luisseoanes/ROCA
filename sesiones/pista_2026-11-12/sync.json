@@ -1,0 +1,11 @@
+{
+ "linea_de_tiempo": "T = 0 en el arranque del Samsung; ambos vídeos de videos/ re-muestreados a 30.000 fps constantes, 12900 frames (430 s); frame i de una cámara = frame i de la otra",
+ "CAM_IPHONE": {"original": "Videos/VideoGrabadoLuisSeoanes.MOV", "modelo": "iPhone 16 (iOS 26.5.2)", "objetivo": "back camera 2.22mm f/2.2 (ultra gran angular, 14 mm eq.)",
+   "inicio_metadatos": "2026-11-12T07:20:40-05:00 (com.apple.quicktime.creationdate = inicio)", "duracion_s": 498.01, "fps_real": 29.9753, "recorte_inicio_s": 64.684},
+ "CAM_SAMSUNG": {"original": "Videos/VideoGrabadoSantiago.mp4", "modelo": "Samsung Galaxy S25 (SM-S931B, Android 17)", "objetivo": "no consta en metadatos (focal calibrada 866 px ≈ 16 mm eq.)",
+   "fin_metadatos": "2026-11-12T12:29:10Z = 07:29:10-05:00 (creation_time de Android = final de la grabación)", "inicio_deducido": "07:21:45.5-05:00", "duracion_s": 444.50, "fps_real": 29.9953, "recorte_inicio_s": 0.0},
+ "desfase": {"metadatos_s": 65.0, "audio_s": 64.684, "metodo": "correlación cruzada del audio (200-4000 Hz) en 21 ventanas de 4 s; sin deriva entre relojes (-2.9e-7 s/s)",
+   "verificacion_videos_unificados_ms": 2.5, "precision": "±1/2 frame (±17 ms) por el re-muestreo a 30 fps; posible sesgo de unos 10-20 ms por la distancia del sonido a cada teléfono"},
+ "estabilidad": {"CAM_IPHONE": "fija desde t=3 s del original (<1.5 px después)", "CAM_SAMSUNG": "se reacomoda 3-5 px hasta t≈40 s; fija después (<1 px). start_frame=240 (T=8 s)"},
+ "nota": "El iPhone se retira de la pista hacia T≈430 s; stop_frame=12780"
+}

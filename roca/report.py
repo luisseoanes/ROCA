@@ -2,11 +2,16 @@
 
 Se usan .js (window.ROCA_*) en lugar de .json para que index.html funcione
 abriéndolo directamente desde el disco, sin servidor.
+
+Avisos del modo en vivo: si se le pasan (`cues=`) o hay un `cues.json` de `roca/live/engine.py` a mano (variable de
+entorno ROCA_CUES, que pone scripts/run_live.py al lanzar el 3D, o junto a la reconstrucción en `out["work_dir"]`),
+el informe los lleva en `cues` para pintarlos en la línea de tiempo.
 """
 from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -53,7 +58,32 @@ def _downsample(x, src_fps, dst_fps):
     return x[::step]
 
 
-def build_report(out: dict, meta: dict | None = None) -> dict:
+def load_cues(path: str | Path) -> list[dict]:
+    """Avisos dados en vivo (`emitidos` de cues.json) con el tiempo del informe: `t_informe` si lo trae (segundos
+    desde el primer frame reconstruido) y si no `t`."""
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    cues = []
+    for c in d.get("emitidos", []):
+        t = c.get("t_informe", c.get("t"))
+        if t is None:
+            continue
+        cues.append({"t": round(float(t), 2), "key": c.get("key"), "text": c.get("text"),
+                     "category": c.get("category"), "priority": c.get("priority")})
+    return cues
+
+
+def find_cues(out: dict) -> Path | None:
+    """cues.json de una sesión en vivo, si lo hay: ROCA_CUES o `out["work_dir"]/cues.json`."""
+    cands = [os.environ.get("ROCA_CUES"), out.get("cues_path")]
+    if out.get("work_dir"):
+        cands.append(str(Path(out["work_dir"]) / "cues.json"))
+    for p in cands:
+        if p and Path(p).is_file():
+            return Path(p)
+    return None
+
+
+def build_report(out: dict, meta: dict | None = None, cues: list[dict] | None = None) -> dict:
     an, sc, fps = out["analysis"], out["score"], out["fps"]
     ser = an["series"]
     sfps = 5.0
@@ -86,6 +116,9 @@ def build_report(out: dict, meta: dict | None = None) -> dict:
                               f"{hnp_canter['pct_behind10']:.0f}% del tiempo más de 10° detrás. La literatura asocia esta postura con "
                               f"más conductas de conflicto; el sistema la penaliza explícitamente y no la aprende de las notas de los jueces.")
     cams = [c.to_dict() for c in out["rig"]]
+    if cues is None:
+        p = find_cues(out)
+        cues = load_cues(p) if p else []
     report = {
         "meta": {
             "title": "Informe de prueba de doma",
@@ -96,6 +129,8 @@ def build_report(out: dict, meta: dict | None = None) -> dict:
             "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
             "fps": fps, "duration_s": an["duration_s"], "n_cams": len(cams),
             **(meta or {}),
+            **({"test": "Sesión libre (no se ha reconocido la reprise): sin nota", "free": True}
+               if an.get("free") else {}),
         },
         "score": sc,
         "opportunities": out["opportunities"],
@@ -107,6 +142,7 @@ def build_report(out: dict, meta: dict | None = None) -> dict:
         "cameras": cams,
         "arena": {"letters": arena.LETTERS, "track": TP, "length": arena.LENGTH, "width": arena.WIDTH},
         "expected": expected,
+        "cues": cues,
         "series": {
             "fps": sfps,
             "hnp": _downsample(_smooth(ser["hnp"], fps, 1.0), fps, sfps).round(1),
@@ -136,10 +172,11 @@ def build_motion(out: dict, dst_fps: float = 25.0) -> dict:
     }
 
 
-def write_web_data(out: dict, web_dir: str | Path, meta: dict | None = None) -> tuple[Path, Path]:
+def write_web_data(out: dict, web_dir: str | Path, meta: dict | None = None,
+                   cues: list[dict] | None = None) -> tuple[Path, Path]:
     d = Path(web_dir) / "data"
     d.mkdir(parents=True, exist_ok=True)
-    rep = build_report(out, meta)
+    rep = build_report(out, meta, cues)
     mot = build_motion(out)
     p1 = d / "report.js"
     p2 = d / "motion.js"

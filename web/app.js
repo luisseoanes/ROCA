@@ -37,6 +37,25 @@
   const NH = M.nh, NR = M.nr, NJ = NH + NR;
   const hk = Object.fromEntries(M.horse_names.map((n, i) => [n, i]));
 
+  // Pierna, pie y manos del jinete (sólo si el informe los trae: detector de cuerpo completo)
+  function riderSection() {
+    const rows = Object.entries(R.analysis.by_gait).filter(([, v]) => v.rider_heel_down_deg != null || v.rider_hands_level_cm != null);
+    if (!rows.length) return "";
+    const heel = (d) => (d == null ? "—" : `${fmt(Math.abs(d), 0)}° ${d >= 0 ? "abajo" : "arriba"}`);
+    const leg = (c) => (c == null ? "—" : Math.abs(c) < 3 ? "bajo la cadera" : `${fmt(Math.abs(c), 0)} cm ${c > 0 ? "delante" : "detrás"}`);
+    return `<div class="section">
+      <h3>Posición del jinete</h3>
+      <div class="scroll-x"><table><thead><tr><th>Aire</th><th class="n">Talón</th><th class="n">Talón respecto a la cadera</th>
+        <th class="n">Línea hombro-cadera-talón</th><th class="n">Manos (desnivel)</th><th class="n">Pierna (movimiento)</th></tr></thead>
+      <tbody>${rows.map(([g, v]) => `<tr><td>${{ walk: "Paso", trot: "Trote", canter: "Galope" }[g] || g}</td>
+        <td class="n">${heel(v.rider_heel_down_deg)}</td><td class="n">${leg(v.rider_leg_offset_cm)}</td>
+        <td class="n">${fmt(v.rider_alignment_cm, 0)} cm</td><td class="n">${fmt(v.rider_hands_level_cm, 1)} cm</td>
+        <td class="n">${fmt(v.rider_leg_jitter_cm, 1)} cm</td></tr>`).join("")}</tbody></table></div>
+      <p class="secondary">Talón: ángulo del pie (abajo = correcto). Línea: desviación media de oreja, hombro y talón respecto a la
+        vertical de la cadera (0 = alineados). Umbrales provisionales hasta calibrarlos con jueces.</p>
+    </div>`;
+  }
+
   function hnpStatus(a) {
     if (a == null) return { cls: "", label: "—", icon: "" };
     if (a >= 0) return { cls: "good", label: "por delante de la vertical", icon: "✓", color: css("--good") };
@@ -383,6 +402,29 @@
     b.addEventListener("click", () => jumpTo(m.t0, m.n));
     marks.appendChild(b);
   });
+  // avisos dados en vivo (cues.json del modo en vivo, R.cues): marca en la línea de tiempo y texto al pasar el ratón
+  const CUES = (R.cues || []).filter((c) => c.t != null && c.t >= 0 && c.t <= duration);
+  if (CUES.length) {
+    const CUE_COL = { seguridad: "#e5484d", aire: "#f5a524", figura: "#3e9bff", jinete: "#30a46c", caballo: "#8e4ec6" };
+    const CUE_CAT = { seguridad: "Seguridad", aire: "Aire", figura: "Figura", jinete: "Jinete", caballo: "Caballo" };
+    const row = document.createElement("div");
+    row.className = "marks cue-marks";
+    row.style.height = "16px";
+    row.setAttribute("aria-label", "Avisos dados en vivo");
+    CUES.forEach((c) => {
+      const b = document.createElement("button");
+      b.textContent = "▲";
+      b.style.left = `${(c.t / duration) * 100}%`;
+      b.style.color = CUE_COL[c.category] || "var(--accent)";
+      b.style.fontSize = "10px";
+      b.setAttribute("aria-label", `Aviso en ${fmtT(c.t)}: ${c.text}`);
+      b.addEventListener("mousemove", (ev) => showTip(`<div class="v">«${esc(c.text)}»</div><div class="t">${fmtT(c.t)} · aviso en vivo · ${esc(CUE_CAT[c.category] || c.category || "")}</div>`, ev.clientX, ev.clientY));
+      b.addEventListener("mouseleave", () => hideTip());
+      b.addEventListener("click", () => setTime(c.t));
+      row.appendChild(b);
+    });
+    marks.parentNode.appendChild(row);
+  }
   function jumpTo(t, n) {
     setTime(t);
     if (n != null) highlightMov(n);
@@ -422,9 +464,26 @@
   const lost = S.max - S.total;
   const low = movs.filter((m) => m.note < 6);
   const w = R.welfare;
+  // Eliminación (caída), descalificación (mano derecha en las riendas) y casos a revisar
+  function verdictAlerts() {
+    const el = S.elimination || [], rv = S.review || [], dq = S.disqualification_events || [];
+    const item = (e) => `<div>${esc(e.reason)} <span class="muted">· ${fmtT(e.t)}</span> <button class="link" data-jump="${e.t}">ver en 3D</button>
+      <div class="secondary">${esc(e.evidence)}</div>${e.rule ? `<div class="secondary">${esc(e.rule)}</div>` : ""}</div>`;
+    let h = "";
+    if (el.length) h += `<div class="section alert critical"><span class="ico" aria-hidden="true">!</span><div><b>Eliminado</b>${el.map(item).join("")}</div></div>`;
+    if (S.disqualified) h += `<div class="section alert critical"><span class="ico" aria-hidden="true">!</span><div><b>Descalificado</b>
+      ${dq.filter((e) => e.disqualifying).map((e) => item({ t: e.t, reason: "Mano derecha en las riendas más de 3 s", evidence: `Las dos manos juntas durante ${fmt(e.dur_s, 1)} s.` })).join("")}</div></div>`;
+    if (rv.length) h += `<div class="section alert warning"><span class="ico" aria-hidden="true">!</span><div><b>Revisar en el vídeo</b>${rv.map(item).join("")}</div></div>`;
+    return h;
+  }
+  const verdict = S.eliminated ? "Eliminado" : S.disqualified ? "Descalificado" : null;
+
   $("#pane-summary").innerHTML = `
+    ${R.meta.free ? `<div class="section alert warning"><span class="ico" aria-hidden="true">!</span><div><b>Sesión libre: sin nota</b>
+      No se ha reconocido la reprise en la trayectoria (clase libre o recorrido incompleto). Se muestran el 3D, los aires, la postura y los avisos dados en vivo.</div></div>` : ""}
+    ${verdictAlerts()}
     <div class="section kpis">
-      <div class="kpi"><div class="v num">${fmt(S.percent, 1)}%</div><div class="l">Nota orientativa</div></div>
+      <div class="kpi"><div class="v num">${verdict || `${fmt(S.percent, 1)}%`}</div><div class="l">${verdict ? `Nota sin validez (${fmt(S.percent, 1)}% calculado)` : "Nota orientativa"}</div></div>
       <div class="kpi"><div class="v num">${fmt(lost, 1)}</div><div class="l">Puntos por debajo del máximo</div></div>
       <div class="kpi"><div class="v num">${low.length}</div><div class="l">Ejercicios por debajo de 6</div></div>
       <div class="kpi"><div class="v num">${S.penalties.length}</div><div class="l">Penalizaciones</div></div>
@@ -501,9 +560,125 @@
       </tbody>
       <tfoot><tr><td></td><td>Total (${fmt(sumMov, 1)} ejercicios + ${fmt(sumCol, 1)} conjunto${S.penalty_pts ? ` − ${fmt(S.penalty_pts, 0)} penalización` : ""})</td>
         <td></td><td></td><td class="n num">${fmt(S.total, 1)} / ${S.max}</td></tr>
-        <tr><td></td><td>Porcentaje</td><td></td><td></td><td class="n num">${fmt(S.percent, 2)}%</td></tr></tfoot>
+        <tr><td></td><td>Porcentaje</td><td></td><td></td><td class="n num">${verdict ? `${verdict} <span class="muted">(${fmt(S.percent, 2)}%)</span>` : `${fmt(S.percent, 2)}%`}</td></tr></tfoot>
     </table>`;
   $$("#pane-sheet tr.row").forEach((r) => r.addEventListener("click", () => jumpTo(+r.dataset.t, +r.dataset.mov)));
+
+  // ------------------------------------------------------------------ Comparar con el juez
+  // Las notas del juez se guardan en este navegador y se exportan a JSON para scripts/compare_judges.py.
+  const judgeKey = `roca-judge:${R.meta.test}|${R.meta.rider}|${R.meta.horse}|${R.meta.generated}`;
+  function judgeLoad() {
+    try { return JSON.parse(localStorage.getItem(judgeKey)) || null; } catch (e) { return null; }
+  }
+  function judgeSave(d) {
+    try { localStorage.setItem(judgeKey, JSON.stringify(d)); } catch (e) { /* sin almacenamiento: sólo en memoria */ }
+  }
+  let J = judgeLoad() || { judge: "", movements: {}, collective: {}, penalty_pts: 0 };
+  const judgeRows = [...movs.map((m) => ({ kind: "movements", id: String(m.n), label: `${m.n}. ${m.letters}`, text: m.text, coef: m.coef, roca: m.note })),
+    ...S.collective.map((c) => ({ kind: "collective", id: String(c.key), label: c.key, text: c.text, coef: c.coef, roca: c.note }))];
+  const maxTotal = judgeRows.reduce((s, r) => s + 10 * r.coef, 0);
+
+  function judgeStats() {
+    const pairs = judgeRows.map((r) => [J[r.kind][r.id], r.roca, r.coef]).filter(([j]) => j != null && j !== "" && !Number.isNaN(+j));
+    if (!pairs.length) return null;
+    const d = pairs.map(([j, ro]) => ro - j);
+    const n = pairs.length;
+    const mae = d.reduce((s, x) => s + Math.abs(x), 0) / n;
+    const bias = d.reduce((s, x) => s + x, 0) / n;
+    const w05 = (100 * d.filter((x) => Math.abs(x) <= 0.5).length) / n;
+    const w10 = (100 * d.filter((x) => Math.abs(x) <= 1).length) / n;
+    const mj = pairs.reduce((s, p) => s + +p[0], 0) / n, mr = pairs.reduce((s, p) => s + p[1], 0) / n;
+    let sxy = 0, sxx = 0, syy = 0;
+    pairs.forEach(([j, ro]) => { sxy += (j - mj) * (ro - mr); sxx += (j - mj) ** 2; syy += (ro - mr) ** 2; });
+    const r = sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
+    const complete = n === judgeRows.length;
+    const jTotal = judgeRows.reduce((s, x) => s + (+J[x.kind][x.id] || 0) * x.coef, 0) - (+J.penalty_pts || 0);
+    return { n, mae, bias, w05, w10, r, complete, jPct: complete ? (100 * jTotal) / maxTotal : null };
+  }
+
+  function renderJudgeStats() {
+    const st = judgeStats();
+    $("#judge-stats").innerHTML = !st ? `<p class="secondary">Introduce las notas del juez para ver el acuerdo.</p>` : `
+      <div class="section kpis">
+        <div class="kpi"><div class="v num">${fmt(st.mae, 2)}</div><div class="l">Diferencia media por nota</div></div>
+        <div class="kpi"><div class="v num">${st.bias >= 0 ? "+" : "−"}${fmt(Math.abs(st.bias), 2)}</div><div class="l">ROCA ${st.bias >= 0 ? "más generoso" : "más severo"} que el juez</div></div>
+        <div class="kpi"><div class="v num">${fmt(st.w05, 0)}%</div><div class="l">Notas a ±0,5 (±1: ${fmt(st.w10, 0)}%)</div></div>
+        <div class="kpi"><div class="v num">${st.r == null ? "—" : fmt(st.r, 2)}</div><div class="l">Correlación · ${st.n} de ${judgeRows.length} notas</div></div>
+      </div>
+      ${st.complete ? `<p>Porcentaje final: juez <b>${fmt(st.jPct, 2)}%</b> · ROCA <b>${fmt(S.percent, 2)}%</b> (${S.percent - st.jPct >= 0 ? "+" : "−"}${fmt(Math.abs(S.percent - st.jPct), 2)} puntos).</p>` : ""}`;
+  }
+
+  function renderJudge() {
+    const cell = (r) => {
+      const v = J[r.kind][r.id];
+      return `<input type="number" class="judge-in" min="0" max="10" step="0.5" inputmode="decimal" data-kind="${r.kind}" data-id="${esc(r.id)}"
+        value="${v == null ? "" : esc(v)}" aria-label="Nota del juez, ${esc(r.label)}">`;
+    };
+    const diff = (r) => {
+      const v = J[r.kind][r.id];
+      if (v == null || v === "") return "";
+      const d = r.roca - v;
+      return `<span class="${Math.abs(d) >= 1 ? "judge-far" : Math.abs(d) >= 0.5 ? "judge-mid" : ""}">${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d), 1)}</span>`;
+    };
+    $("#pane-judge").innerHTML = `
+      <p class="secondary">Copia las notas de la hoja del juez para medir cuánto se parece la puntuación de ROCA. Se guardan en este navegador;
+        exporta el JSON para juntarlas con otras reprises en <code>scripts/compare_judges.py</code>.</p>
+      <div class="pv-bar">
+        <label class="pv-check">Juez <input type="text" id="judge-name" value="${esc(J.judge || "")}" placeholder="Nombre" style="width:140px"></label>
+        <label class="pv-check">Penalizaciones <input type="number" id="judge-pen" min="0" step="1" value="${esc(J.penalty_pts || 0)}" style="width:64px"></label>
+        <button class="link" id="judge-export">Exportar JSON</button>
+        <label class="link">Importar JSON<input type="file" id="judge-import" accept="application/json" hidden></label>
+        <button class="link" id="judge-clear">Borrar</button>
+      </div>
+      <div id="judge-stats"></div>
+      <div class="scroll-x"><table>
+        <thead><tr><th>Ejercicio</th><th class="n">Coef.</th><th class="n">ROCA</th><th class="n">Juez</th><th class="n">ROCA − juez</th></tr></thead>
+        <tbody>${judgeRows.map((r) => `<tr><td><b>${esc(r.label)}</b> <span class="secondary">${esc(r.text.slice(0, 70))}${r.text.length > 70 ? "…" : ""}</span></td>
+          <td class="n">${r.coef}</td><td class="n num">${fmt(r.roca, 1)}</td><td class="n">${cell(r)}</td><td class="n num" data-diff="${r.kind}:${esc(r.id)}">${diff(r)}</td></tr>`).join("")}</tbody>
+      </table></div>`;
+    renderJudgeStats();
+    $$("#pane-judge .judge-in").forEach((inp) => inp.addEventListener("input", () => {
+      const v = inp.value.trim();
+      const num = v === "" ? null : Math.min(10, Math.max(0, Math.round(parseFloat(v.replace(",", ".")) * 2) / 2));
+      if (num == null || Number.isNaN(num)) delete J[inp.dataset.kind][inp.dataset.id];
+      else J[inp.dataset.kind][inp.dataset.id] = num;
+      judgeSave(J);
+      const r = judgeRows.find((x) => x.kind === inp.dataset.kind && x.id === inp.dataset.id);
+      $(`[data-diff="${inp.dataset.kind}:${CSS.escape(inp.dataset.id)}"]`).innerHTML = diff(r);
+      renderJudgeStats();
+    }));
+    $("#judge-name").addEventListener("input", (e) => { J.judge = e.target.value; judgeSave(J); });
+    $("#judge-pen").addEventListener("input", (e) => { J.penalty_pts = Math.max(0, +e.target.value || 0); judgeSave(J); renderJudgeStats(); });
+    $("#judge-clear").addEventListener("click", () => {
+      if (!confirm("¿Borrar las notas del juez de esta prueba?")) return;
+      J = { judge: "", movements: {}, collective: {}, penalty_pts: 0 };
+      judgeSave(J); renderJudge();
+    });
+    $("#judge-export").addEventListener("click", () => {
+      const st = judgeStats();
+      const data = { format: "roca-judge-v1", session: { test: R.meta.test, rider: R.meta.rider, horse: R.meta.horse, generated: R.meta.generated },
+        judge: J.judge, movements: J.movements, collective: J.collective, penalty_pts: +J.penalty_pts || 0,
+        roca: { movements: Object.fromEntries(movs.map((m) => [String(m.n), m.note])), collective: Object.fromEntries(S.collective.map((c) => [String(c.key), c.note])),
+          percent: S.percent }, judge_percent: st && st.complete ? +st.jPct.toFixed(2) : null };
+      const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `juez_${(R.meta.rider || "prueba").replace(/[^\wáéíóúñ-]+/gi, "_")}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    $("#judge-import").addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const d = JSON.parse(await f.text());
+        if (d.format !== "roca-judge-v1") throw new Error("formato");
+        J = { judge: d.judge || "", movements: d.movements || {}, collective: d.collective || {}, penalty_pts: d.penalty_pts || 0 };
+        judgeSave(J); renderJudge();
+      } catch (err) { alert("No es un JSON de notas de ROCA (roca-judge-v1)."); }
+    });
+  }
+  renderJudge();
 
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-jump]");
@@ -555,6 +730,7 @@
         <td class="n">${fmt(Math.abs(v.hnp.mean_deg), 1)}° ${v.hnp.mean_deg >= 0 ? "delante" : "detrás"}</td>
         <td class="n">${fmt(v.hnp.pct_behind, 0)}%</td><td class="n">${fmt(v.hnp.pct_behind10, 0)}%</td><td class="n">${fmt(v.rider_lean_deg, 1)}°</td></tr>`).join("")}</tbody></table>
     </div>
+    ${riderSection()}
     <div class="section">
       <h3>Transiciones detectadas</h3>
       <table><thead><tr><th class="n">Tiempo</th><th>De</th><th>A</th><th></th></tr></thead><tbody>

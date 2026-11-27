@@ -95,7 +95,14 @@ def read_dlc_h5(path: str | Path) -> tuple[list[str], np.ndarray, np.ndarray]:
 
 
 def _latest_h5(folder: Path, stem: str) -> Path:
-    found = sorted(folder.glob(f"{stem}*.h5"), key=lambda p: p.stat().st_mtime)
+    """Último .h5 de DeepLabCut para el vídeo `stem`.
+
+    DeepLabCut nombra la salida `<stem>DLC_...h5` (analyze_videos) o `<stem>_superanimal_...h5`.
+    Se exige ese sufijo: con un simple `<stem>*` el vídeo "cam1" cogería también "cam10..." o "cam1_tablero...".
+    """
+    found = [p for p in folder.glob(f"{stem}*.h5")
+             if p.name[len(stem):].startswith(("DLC", "_superanimal"))]
+    found = sorted(found, key=lambda p: p.stat().st_mtime)
     if not found:
         raise FileNotFoundError(f"DeepLabCut no generó ningún .h5 para {stem} en {folder}")
     return found[-1]

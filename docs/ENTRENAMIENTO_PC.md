@@ -29,7 +29,7 @@ pip uninstall -y onnxruntime; pip install onnxruntime-gpu   # RTMPose en GPU (s�
 
 python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 # Debe imprimir: True NVIDIA GeForce GTX 1660 Ti
-python -m pytest -q                                          # 18 tests
+python -m pytest -q                                          # 29 tests
 ```
 
 ## 2. Datos
@@ -103,6 +103,29 @@ git push
 
 El modelo (`modelos\`) no se sube a git: pesa cientos de MB y está entrenado con datos de licencia no
 comercial. Para usarlo en una sesión de pista: `"horse": {"type": "dlc_project", "config": "<ruta>\\config.yaml", "device": "cuda"}`.
+
+## 6. Medir las herramientas de reentrenamiento con PFERD (opcional, ~20 min)
+
+Reutilizan las detecciones ya guardadas en la caché del paso 5 (no vuelven a pasar el detector).
+
+```powershell
+# Suavizado Kalman frente a Butterworth con el mismo detector
+python scripts\validate_pferd.py --source detector --horse superanimal --device cuda --clip 450 750 --cams $C6 `
+    --session-dir data\validacion\trote_450_750 --smoother kalman --out data\validacion\superanimal_6c_kalman.json --save-3d data\validacion\superanimal_6c_kalman.npz
+python scripts\validate_pferd.py --source gt --noise-px 3 --dropout 0.1 --clip 450 750 --cams $C6 `
+    --session-dir data\validacion\trote_450_750 --smoother kalman --out data\validacion\gt_ruido3_6c_kalman.json
+
+# ¿Qué precisión tienen las pseudo-etiquetas y cuántos fallos del detector corrigen?
+python scripts\make_pseudolabels.py data\validacion\trote_450_750\session.json --eval
+
+# ¿La selección de frames apunta a donde el detector falla de verdad?
+python scripts\select_frames.py data\validacion\trote_450_750\session.json --joints horse --n 30 --eval
+```
+
+Qué mirar: el Kalman debería bajar el error 3D medio y dar un `ratio error/σ` cercano a 1; las
+pseudo-etiquetas, un error mediano de pocos píxeles frente a los ~27 px del detector; la selección, una
+correlación positiva y más error del detector en los frames elegidos que en los elegidos al azar.
+`pferd_report.py` incluye las ejecuciones Kalman en la web con la etiqueta "· Kalman".
 
 ## Qué esperar
 

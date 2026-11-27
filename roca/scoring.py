@@ -18,6 +18,8 @@ from .protocol import COLLECTIVE, GAIT_ES, MOVEMENTS
 
 BASE = 9.0
 FIREWALL = 5.0
+FALL_RULE = ("Reglamento de doma FEI: la caída del caballo o del jinete supone la eliminación "
+             "(comprobar el artículo equivalente del reglamento RFHE de la prueba).")
 
 
 def _ded(reason: str, pts: float, cat: str, evidence: str) -> dict:
@@ -150,7 +152,7 @@ def score_collective(analysis: dict, movs_scored: list[dict]) -> list[dict]:
             nev = len(an["events"]["caress"])
             if nev:
                 deds.append(_ded("Atención/confianza: el jinete suelta la mano para acariciar", 0.5, "jinete", f"{nev} evento(s)."))
-        elif k == "D":
+        elif k == "D" and an.get("rider_present", True):
             can = bg.get("canter", {})
             if can.get("rider_lean_deg", 0) > 8:
                 deds.append(_ded("Tronco inclinado hacia delante en el galope", 1.0 if can["rider_lean_deg"] <= 12 else 1.5, "jinete",
@@ -164,9 +166,20 @@ def score_collective(analysis: dict, movs_scored: list[dict]) -> list[dict]:
                 deds.append(_ded(f"Asiento poco estable al trote (ejercicio {movs[k_w]['n']})", 0.5 if excess[k_w] <= 1.2 else 1.0, "jinete",
                                  f"Rebote de la pelvis respecto al dorso {b[k_w]:.1f} cm frente a {base_b:.1f} cm de base "
                                  f"(exceso {excess[k_w]:.1f} cm, tolerancia 0.6 cm)."))
-            hj = np.mean([g["hand_jitter_cm"] for g in bg.values()])
+            hjs = [g["hand_jitter_cm"] for g in bg.values() if g.get("hand_jitter_cm") is not None]
+            hj = float(np.mean(hjs)) if hjs else 0.0
             if hj > 4.5:  # umbral provisional: calibrar con jinetes reales
                 deds.append(_ded("Mano de las riendas poco fija", 0.5, "jinete", f"Movimiento parásito medio {hj:.1f} cm (tolerancia 4.5 cm)."))
+            # Pierna y pie (sólo con detector de cuerpo completo; umbrales provisionales: calibrar con jueces)
+            heel = [g["rider_heel_down_deg"] for g in bg.values() if g.get("rider_heel_down_deg") is not None]
+            if heel and np.mean(heel) < 0:
+                deds.append(_ded("Talón subido", 0.5, "jinete",
+                                 f"Talón {abs(np.mean(heel)):.0f}° por encima de la punta del pie de media (debe quedar más bajo)."))
+            off = [g["rider_leg_offset_cm"] for g in bg.values() if g.get("rider_leg_offset_cm") is not None]
+            if off and abs(np.mean(off)) > 12:
+                deds.append(_ded("Pierna adelantada" if np.mean(off) > 0 else "Pierna atrasada", 0.5, "jinete",
+                                 f"Talón {abs(np.mean(off)):.0f} cm {'por delante' if np.mean(off) > 0 else 'por detrás'} "
+                                 f"de la vertical de la cadera (tolerancia 12 cm)."))
         raw = BASE - sum(d["pts"] for d in deds)
         out.append({"key": k, "text": col["text"], "coef": col["coef"], "note": _round_half(raw), "deductions": deds})
     return out
@@ -181,14 +194,28 @@ def score(analysis: dict) -> dict:
         penalties.append({"reason": f"Caricia por delante de las riendas ({i + 1}ª)", "pts": 5.0, "t": ev["t"],
                           "rule": "Art. 19 — Penalizaciones en la prueba de doma: -5 puntos cada una."})
     disq = [ev for ev in analysis["events"]["two_hands"] if ev["disqualifying"]]
+    falls = analysis["events"].get("fall", [])
+    elimination = [{"t": e["t"], "reason": "Caída del jinete", "rule": FALL_RULE,
+                    "evidence": f"Las caderas del jinete quedan {e['drop_m']} m por debajo de la cruz y a {e['dist_m']} m del dorso "
+                                f"durante {e['dur_s']} s (altura mínima de la cadera {e['hip_height_m']} m; montado: < 0,35 m por "
+                                f"debajo y < 1 m del dorso). Reconstrucción 3D con todas las cámaras."}
+                   for e in falls if e["kind"] == "fall"]
+    review = [{"t": e["t"], "reason": "Jinete no visible: posible caída",
+               "evidence": f"Durante {e['dur_s']} s ninguna pareja de cámaras reconstruye al jinete aunque el caballo sí se ve. "
+                           "Puede ser una caída sin evidencia directa o un fallo del detector: revisar el vídeo. "
+                           "Si se confirma la caída, la prueba queda eliminada."}
+              for e in falls if e["kind"] == "rider_lost"]
     total_max = sum(10 * m["coef"] for m in movs) + sum(10 * c["coef"] for c in coll)
     gross = sum(m["note"] * m["coef"] for m in movs) + sum(c["note"] * c["coef"] for c in coll)
     pen = sum(p["pts"] for p in penalties)
     total = gross - pen
     return {
         "movements": movs, "collective": coll, "penalties": penalties,
-        "not_evaluable": [{"reason": "Arrear con la voz o chasquidos (-2)", "why": "Requiere captura de audio sincronizada (no incluida en el PoC)."}],
+        "not_evaluable": [{"reason": "Arrear con la voz o chasquidos (-2)", "why": "Requiere captura de audio sincronizada (no incluida en el PoC)."}]
+        + ([] if analysis.get("rider_present", True) else
+           [{"reason": "Jinete (nota D, caricias, manos, caídas)", "why": "No se detectó ningún jinete montado: sesión sólo de caballo."}]),
         "disqualified": bool(disq), "disqualification_events": disq,
+        "eliminated": bool(elimination), "elimination": elimination, "review": review,
         "gross": round(gross, 1), "penalty_pts": pen, "total": round(total, 1), "max": total_max,
         "percent": round(100 * total / total_max, 2),
     }

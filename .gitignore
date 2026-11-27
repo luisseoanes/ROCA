@@ -36,3 +36,6 @@ web/data/pferd_local.js
 
 # Instalación editable
 *.egg-info/
+
+# Configuración local de Claude Code (agentes, skills): no se publica
+/.claude/

@@ -64,7 +64,7 @@ Un punto 3D se convierte en etiqueta si cumple todo esto:
 Se proyecta con la distorsión real de cada cámara. Las vistas en las que el detector no dio el punto, o
 lo dio lejos, quedan marcadas como **difíciles**. La mitad de los frames exportados se eligen por tener
 más vistas difíciles, porque son las que más enseñan. Con `--eval` sobre una sesión de PFERD se mide el
-error frente a los keypoints reales (docs/ENTRENAMIENTO_PC.md, paso 6).
+error frente a los keypoints reales (docs/tecnico/ENTRENAMIENTO_PC.md, paso 6).
 
 ### Jinete
 

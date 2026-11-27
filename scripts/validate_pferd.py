@@ -35,9 +35,9 @@ except Exception:
 import numpy as np  # noqa: E402
 
 from roca.detectors import NoRider  # noqa: E402
-from roca.pferd import GroundTruthHorse, load_kp2d, load_mapping, to_roca, write_session  # noqa: E402
-from roca.session import load_session, reconstruct  # noqa: E402
-from roca.skeleton import HORSE_KP  # noqa: E402
+from roca.data.pferd import GroundTruthHorse, load_kp2d, load_mapping, to_roca, write_session  # noqa: E402
+from roca.offline.session import load_session, reconstruct  # noqa: E402
+from roca.core.skeleton import HORSE_KP  # noqa: E402
 
 GROUPS = {
     "Cabeza": ["nose", "eye", "poll", "throat"],
@@ -100,7 +100,7 @@ def main():
     ap.add_argument("--min-conf", type=float, default=0.4)
     ap.add_argument("--thr-px", type=float, default=20.0, help="umbral RANSAC (PFERD es 1920x1088 con cámaras a ~15 m)")
     ap.add_argument("--smoother", choices=["butterworth", "kalman"], default="butterworth",
-                    help="suavizado temporal 3D (kalman: roca/smoothing.py, con incertidumbre por punto)")
+                    help="suavizado temporal 3D (kalman: roca/core/smoothing.py, con incertidumbre por punto)")
     ap.add_argument("--q-scale", type=float, default=1.0, help="con --smoother kalman: escala de la aceleración permitida")
     ap.add_argument("--session-dir", help="carpeta de trabajo (por defecto data/validacion/<subject>_<trial>)")
     ap.add_argument("--out", help="JSON con los resultados")
@@ -159,7 +159,7 @@ def main():
                                   "corr_std_err": _r(np.corrcoef(std[ok], e[ok])[0, 1], 2)}
     if a.source == "detector":
         # uv de la sesión está sin distorsión; se compara con PFERD también sin distorsión
-        from roca.calibration import load_camera, undistort_points
+        from roca.core.calibration import load_camera, undistort_points
         per_cam = {}
         for c, uv_det, off in zip(cfg["cameras"], rec["uv"], rec["offsets"]):
             cam, D = load_camera(c["calibration"])

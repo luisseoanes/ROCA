@@ -143,7 +143,7 @@ def warm_up(dets, images):
 
 
 def first_images(paths, frames):
-    from roca.video import _cv2
+    from roca.core.video import _cv2
     cv2 = _cv2()
     out = []
     for p, f in zip(paths, frames):
@@ -175,7 +175,7 @@ def run_replay(a):
     from roca.live.engine import LiveViewer, run_live
     from roca.live.fusion import Fusion, load_session_rig
     from roca.live.sources import open_session_source
-    from roca.session import frame_plan, load_session
+    from roca.offline.session import frame_plan, load_session
 
     session = Path(a.session).resolve()
     cfg = load_session(session)
@@ -215,7 +215,7 @@ def run_replay(a):
 
 def _camera_rig(a):
     """Calibraciones y nombres de las cámaras: --calib (un json por cámara) o el config posicional."""
-    from roca.calibration import load_camera
+    from roca.core.calibration import load_camera
     n = len(a.camaras)
     if a.calib:
         paths = [str(Path(p).resolve()) for p in a.calib]
@@ -317,7 +317,7 @@ def _retime_cues(cues_path: Path, t_origin: float) -> None:
 def launch_3d(session_json: Path, out: Path, cues: Path) -> subprocess.Popen:
     """scripts/run_video.py en segundo plano, con el informe en <salida>/web (no pisa web/data del repositorio).
     run_video guarda `work/reconstruction.npz` antes de analizar y, si la clase no es la reprise, hace un informe de
-    sesión libre sin nota (roca/free_session.py), así que una clase libre ya no se queda sin 3D ni informe."""
+    sesión libre sin nota (roca/offline/free_session.py), así que una clase libre ya no se queda sin 3D ni informe."""
     web = out / "web"
     web.mkdir(parents=True, exist_ok=True)
     for f in ("index.html", "app.js", "styles.css"):

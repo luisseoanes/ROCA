@@ -38,9 +38,9 @@ import numpy as np
 from scipy.ndimage import uniform_filter1d
 
 from ..metrics.geometry import fit_circle
-from ..protocol import BOUNDARIES, IDEAL_PROFILE, MOVEMENTS, TP, TRACK_INSET, build_route
-from ..segmentation import PT_TOL, VIA_TOL
-from ..skeleton import hidx, ridx
+from ..offline.protocol import BOUNDARIES, IDEAL_PROFILE, MOVEMENTS, TP, TRACK_INSET, build_route
+from ..offline.segmentation import PT_TOL, VIA_TOL
+from ..core.skeleton import hidx, ridx
 from .contracts import N_H, SRC_NONE, SRC_SINGLE, SRC_TRIANGULATED, LiveState
 
 MAX_STD_M = 0.08          # X_std máximo de un punto fiable (criterio general de la ESPEC §4.4)
@@ -66,7 +66,7 @@ CIRCLE_MAX_RMS_M = 0.12        # más: el ajuste mezcla el arco con la recta de 
 GAIT_S = 1.5              # ventana de la frecuencia del aire: más corta que la general para reaccionar antes
 GAIT_VOTE_S = 0.4         # el aire publicado es la moda de las estimaciones de los últimos 0,4 s
 
-# Puntos del tronco del caballo que suben y bajan juntos (el "bob" de roca.synth / el dorso real)
+# Puntos del tronco del caballo que suben y bajan juntos (el "bob" de roca.data.synth / el dorso real)
 _TORSO = [hidx(n) for n in ("withers", "chest", "mid_back", "croup", "tail_base",
                             "LF_shoulder", "RF_shoulder", "LH_hip", "RH_hip")]
 _W, _BACK, _POLL, _NOSE = hidx("withers"), hidx("mid_back"), hidx("poll"), hidx("nose")
@@ -119,7 +119,7 @@ def _route_polylines() -> dict[int, np.ndarray]:
 
 class RepriseTracker:
     """Sigue en qué ejercicio de la hoja va el binomio, en vivo, con la misma lógica que
-    `roca.segmentation.segment` (puntos de paso de `protocol.BOUNDARIES`) pero paso a paso.
+    `roca.offline.segmentation.segment` (puntos de paso de `protocol.BOUNDARIES`) pero paso a paso.
 
     El inicio de un ejercicio se fija en el mínimo de distancia a su punto, y se confirma al salir de la zona
     de tolerancia (o al alejarse 0,75 m del mínimo). Para no "encontrar" la reprise en una clase libre (verificación

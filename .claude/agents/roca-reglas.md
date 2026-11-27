@@ -12,8 +12,8 @@ cuadre con el reglamento**, y que se pueda comprobar regla a regla.
 2. Las fuentes están en `docs/documentacionDOMA/txt/*.txt`, el texto de los PDFs con marcas `===== PÁGINA n =====`.
    Cita siempre documento y página o artículo. Si el texto extraído es ambiguo (tablas desordenadas), dilo y cita la
    página del PDF para que una persona lo compruebe.
-3. Estudia el código actual: `roca/protocol.py` (hoja de alevines), `roca/scoring.py`, `roca/segmentation.py`,
-   `roca/analysis.py`, `roca/metrics/*.py` y `roca/advice.py`. Ojo: `roca/live/coach.py` lo toca `roca-avisos` a la
+3. Estudia el código actual: `roca/offline/protocol.py` (hoja de alevines), `roca/offline/scoring.py`, `roca/offline/segmentation.py`,
+   `roca/offline/analysis.py`, `roca/metrics/*.py` y `roca/offline/advice.py`. Ojo: `roca/live/coach.py` lo toca `roca-avisos` a la
    vez; tú no lo tocas.
 
 ## Qué construir
@@ -32,8 +32,8 @@ cuadre con el reglamento**, y que se pueda comprobar regla a regla.
   y explícalo en tu informe.
 
 ## Reglas de trabajo
-- Solo tocas `roca/reglas/`, `roca/protocol.py`, `roca/scoring.py`, `roca/segmentation.py`, `roca/analysis.py`,
-  `roca/metrics/`, `roca/advice.py`, `roca/synth.py`, `docs/reglas/` y tests nuevos.
+- Solo tocas `roca/reglas/`, `roca/offline/protocol.py`, `roca/offline/scoring.py`, `roca/offline/segmentation.py`, `roca/offline/analysis.py`,
+  `roca/metrics/`, `roca/offline/advice.py`, `roca/data/synth.py`, `docs/reglas/` y tests nuevos.
   - Varios de esos ficheros tienen cambios del usuario sin commit: cambios mínimos y sin reescribir lo suyo.
   - `roca/live/` es de otros agentes.
 - Nada de git. Español. `.venv-dlc/bin/python -m pytest tests -q` en verde al terminar.

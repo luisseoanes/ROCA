@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..skeleton import hidx
+from ..core.skeleton import hidx
 
 TEMPLATES = {
     "walk": {"RH": 0.25, "RF": 0.50, "LH": 0.75},

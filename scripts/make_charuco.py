@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import cv2  # noqa: E402
 
-from roca.calibration import BoardSpec, board_image  # noqa: E402
+from roca.core.calibration import BoardSpec, board_image  # noqa: E402
 
 
 def main():

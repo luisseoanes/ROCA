@@ -13,7 +13,7 @@ import warnings
 import numpy as np
 from scipy.ndimage import uniform_filter1d
 
-from ..skeleton import hidx, ridx
+from ..core.skeleton import hidx, ridx
 
 
 def hnp_angle(H: np.ndarray, fwd: np.ndarray) -> dict:

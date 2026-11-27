@@ -1,4 +1,2 @@
-# Detector del caballo (DeepLabCut 3, PyTorch) y entrenamiento con PFERD. Python 3.10-3.12.
-# Probado con Python 3.12 + DeepLabCut 3.0.2 + PyTorch 2.x en Apple Silicon (MPS).
--r requirements-video.txt
-deeplabcut[modelzoo]>=3.0.2
+# Remite a pyproject.toml. Python 3.10-3.12 (DeepLabCut).
+-e .[dlc,dev]

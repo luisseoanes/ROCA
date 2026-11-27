@@ -15,8 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from roca.calibration import BoardSpec, calibrate_intrinsics_video, save_intrinsics  # noqa: E402
-from roca.video import probe  # noqa: E402
+from roca.core.calibration import BoardSpec, calibrate_intrinsics_video, save_intrinsics  # noqa: E402
+from roca.core.video import probe  # noqa: E402
 
 
 def main():

@@ -1,7 +1,7 @@
 """Sesión libre: análisis e "informe sin nota" cuando la trayectoria no sigue la reprise.
 
 La mayoría de las clases que graba el modo en vivo son entrenamientos libres (slalom, círculos sueltos, trabajo
-de aires), no la reprise de `roca/protocol.py`. Con ellas `roca.segmentation.segment` no encuentra los ejercicios y
+de aires), no la reprise de `roca/offline/protocol.py`. Con ellas `roca.offline.segmentation.segment` no encuentra los ejercicios y
 `analysis.analyze` falla, y antes se perdía todo (ni reconstrucción ni informe). Aquí se calcula lo que no depende
 de los ejercicios (aires, velocidades, transiciones, nuca, jinete y caídas en toda la sesión) con las mismas
 funciones de `roca.metrics` que `analyze`, y una "nota" vacía con la forma que espera el informe web: un único
@@ -12,11 +12,11 @@ from __future__ import annotations
 import numpy as np
 
 from .analysis import _fam, _leg, _nm, _nsd, _r
-from .metrics import events as EV
-from .metrics import gait as G
-from .metrics import kinematics as KIN
-from .metrics import posture as POS
-from .skeleton import RIDER_KP
+from ..metrics import events as EV
+from ..metrics import gait as G
+from ..metrics import kinematics as KIN
+from ..metrics import posture as POS
+from ..core.skeleton import RIDER_KP
 
 FREE_TEXT = "Sesión libre: no se ha reconocido la reprise"
 

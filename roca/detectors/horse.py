@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..skeleton import HORSE_KP
+from ..core.skeleton import HORSE_KP
 from .base import apply_mapping
 
 # Nombres de SuperAnimal-Quadruped (39 puntos; "thai" = muslo, así viene en el modelo).

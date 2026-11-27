@@ -63,7 +63,7 @@ alrededor de la pista, y convertir esa reconstrucción en:
 
 1. **Captura piloto (2-4 semanas):** 4-6 cámaras sincronizadas en una pista de doma; grabar 10-20 recorridos con hoja de juez.
 2. **Keypoints del caballo:** ajustar DeepLabCut SuperAnimal con PFERD (preparado y probado de extremo a extremo; falta el entrenamiento largo en GPU, ver [ENTRENAMIENTO_PC.md](ENTRENAMIENTO_PC.md)) y después con 500-1000 frames propios de pista. Licencia de PFERD: datos sólo para investigación no comercial, sin redistribución; para producto comercial hace falta un modelo entrenado con datos propios.
-3. ~~Sustituir `synth.observe` por el detector real~~ Hecho: `roca/session.py` + `scripts/run_video.py`, validado con el vídeo multicámara de PFERD contra mocap. Falta probarlo con vídeo de pista real.
+3. ~~Sustituir `synth.observe` por el detector real~~ Hecho: `roca/offline/session.py` + `scripts/run_video.py`, validado con el vídeo multicámara de PFERD contra mocap. Falta probarlo con vídeo de pista real.
    Tiempo de cómputo (2 min de recorrido, 6 cámaras, análisis a 25 fps): ~9 h en Mac M5 (medido 0,6 frames/s en el caballo), ~1–2 h en GTX 1660 Ti, ~16–32 min en RTX 5070 (estimados). El cuello de botella es el detector de cajas del caballo.
 4. **Calibrar umbrales** comparando con las notas de los jueces (correlación por ejercicio, ±0.5 puntos).
 5. **Ampliar el protocolo:** resto de categorías del Anexo II, manejabilidad (obstáculos, derribos) y velocidad (tiempos).

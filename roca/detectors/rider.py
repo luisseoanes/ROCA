@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..skeleton import RIDER_KP, hidx
+from ..core.skeleton import RIDER_KP, hidx
 from .base import apply_mapping
 
 COCO17 = [

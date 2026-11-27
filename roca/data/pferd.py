@@ -1,7 +1,7 @@
 """Acceso a PFERD (Poses for Equine Research Dataset) para entrenar y validar ROCA con datos reales.
 
 PFERD: https://github.com/Celiali/PFERD · datos: https://doi.org/10.7910/DVN/2EXONE
-Licencia de los datos: sólo investigación no comercial, sin redistribución (ver docs/ARQUITECTURA.md).
+Licencia de los datos: sólo investigación no comercial, sin redistribución (ver docs/tecnico/ARQUITECTURA.md).
 Los datos se guardan en data/ (ignorado por git).
 
 Estructura:
@@ -11,7 +11,7 @@ Estructura:
     dataset/<Subject>/VIDEO_DATA/<Trial>/<Trial>_<Cam>.avi          1920x1088
 
 Comprobado: kp2d == cv2.projectPoints(mocap3d, Rodrigues(R), T, K, D) (error 0 px), es decir
-x_cam = R X + T, la misma convención que roca.camera. kp2d es la proyección del mocap, por lo que
+x_cam = R X + T, la misma convención que roca.core.camera. kp2d es la proyección del mocap, por lo que
 incluye marcadores tapados por el propio cuerpo. Mundo en metros, z hacia arriba.
 
 Los archivos .npz se abren siempre con allow_pickle=False (son datos descargados).
@@ -24,11 +24,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .camera import Camera
-from .detectors.base import apply_mapping
-from .skeleton import HORSE_KP
+from ..core.camera import Camera
+from ..detectors.base import apply_mapping
+from ..core.skeleton import HORSE_KP
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MAPPING = ROOT / "training" / "pferd_mapping.json"
 WIDTH, HEIGHT = 1920, 1088
 
@@ -133,7 +133,7 @@ def write_session(dataset: str | Path, subject: str, trial: str, out_dir: str | 
     clip: (inicio, fin) en frames; recorta los vídeos a out_dir/videos/ y guarda el desfase en
     cfg["pferd"]["frame0"] (el frame k de la sesión es el frame0 + k de PFERD).
     """
-    from .calibration import save_camera
+    from ..core.calibration import save_camera
 
     out_dir = Path(out_dir).resolve()
     rows = [t for t in find_trials(Path(dataset).resolve()) if t["subject"] == subject and t["trial"] == trial]

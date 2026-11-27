@@ -10,9 +10,9 @@ Flujo:
          └── Recorder (graba TODO a disco para el 3D de después)            └──── registro (jsonl) ──┘
 
 Convenciones (las mismas que el resto de ROCA):
-  * Coordenadas de pista en metros: A=(0,0), C=(40,0), K-E-H en y=+10, F-B-M en y=-10, z hacia arriba (roca/arena.py).
+  * Coordenadas de pista en metros: A=(0,0), C=(40,0), K-E-H en y=+10, F-B-M en y=-10, z hacia arriba (roca/core/arena.py).
   * Píxeles TAL CUAL salen de la imagen (con distorsión). La corrección de distorsión la hace Fusion.
-  * Orden de puntos: HORSE_KP (26) y RIDER_KP (18) de roca/skeleton.py; en LiveState, caballo + jinete = 44.
+  * Orden de puntos: HORSE_KP (26) y RIDER_KP (18) de roca/core/skeleton.py; en LiveState, caballo + jinete = 44.
   * NaN = sin dato. Confianzas en [0, 1].
   * Tiempos: `t` en segundos en el reloj común de la sesión (0 = primer frame sincronizado);
     `t_wall` = time.monotonic() del momento en que se capturó (o se leyó, en reproducción) la imagen.
@@ -24,7 +24,7 @@ from typing import Protocol, runtime_checkable
 
 import numpy as np
 
-from ..skeleton import HORSE_KP, RIDER_KP
+from ..core.skeleton import HORSE_KP, RIDER_KP
 
 N_H = len(HORSE_KP)          # 26
 N_R = len(RIDER_KP)          # 18

@@ -1,12 +1,32 @@
 # ROCA
 
-Captura 3D multicámara de caballo y jinete y puntuación asistida de pruebas de doma
-(Equitación de Trabajo, reglamento RFHE 2026).
+Captura 3D multicámara de caballo y jinete, **avisos de doma por voz en el momento** y puntuación asistida de
+pruebas de doma (Equitación de Trabajo, reglamento RFHE 2026). Pensado para **jinetes amateurs adultos** que
+entrenan (categorías senior).
 
 ```
-Cámaras sincronizadas → calibración con las letras de la pista → keypoints 2D
-→ triangulación robusta → métricas biomecánicas → puntuación por reglas → informe web
+En vivo:   cámaras → detección 2D rápida → triangulación causal → avisos de doma → voz al jinete
+Después:   vídeos grabados → keypoints 2D → triangulación robusta → métricas → nota por reglas → informe web
 ```
+
+## Instalación
+
+```bash
+python3.12 -m venv .venv-dlc && .venv-dlc/bin/pip install -e ".[dlc,dev]"   # todo (detectores incluidos)
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"                  # solo núcleo y tests sin modelos
+```
+
+Las dependencias están en `pyproject.toml`, con su licencia. Los `requirements-*.txt` solo remiten a él. La orden
+`roca` agrupa todas las herramientas (`roca` sin argumentos las lista):
+
+```bash
+roca live sesiones/pista_2026-11-12/session.json --replay --desde 273 --durante 20 --voz mac   # modo en vivo
+roca video sesion/session.json        # análisis de después: 3D, nota e informe
+roca demo                             # recorrido sintético de punta a punta
+roca estado --rapido                  # estado de la fábrica de agentes
+```
+
+Los scripts siguen funcionando también directamente (`python scripts/run_live.py ...`).
 
 Este repositorio contiene la **base del sistema** y un **proof of concept** que funciona sin vídeo:
 un recorrido sintético (caballo + jinete con errores conocidos) atraviesa el pipeline real
@@ -14,12 +34,11 @@ un recorrido sintético (caballo + jinete con errores conocidos) atraviesa el pi
 análisis → nota) y se visualiza en una web con visor 3D.
 
 Plan hacia el producto (modelo propio con pocos datos, sistema en vivo con avisos por audio, instalación y
-piloto): [docs/HOJA_DE_RUTA.md](docs/HOJA_DE_RUTA.md).
+piloto): [docs/producto/HOJA_DE_RUTA.md](docs/producto/HOJA_DE_RUTA.md).
 
 ## Uso rápido
 
 ```bash
-pip install -r requirements.txt
 python scripts/run_poc.py            # genera web/data/ (≈1 min, la triangulación es lo más lento)
 # abre web/index.html en el navegador (funciona con doble clic, sin servidor)
 python -m pytest -q                  # tests
@@ -41,8 +60,7 @@ Entorno: Python 3.10-3.12 (DeepLabCut y onnxruntime no publican paquetes para ve
 El PoC y los tests funcionan también con Python 3.13+.
 
 ```bash
-python3.12 -m venv .venv-dlc && .venv-dlc/bin/pip install -r requirements-dlc.txt   # OpenCV, RTMPose, DeepLabCut
-source .venv-dlc/bin/activate
+source .venv-dlc/bin/activate        # instalado como en "Instalación"
 
 # 1. Calibración intrínseca, una vez por cámara y óptica
 python scripts/make_charuco.py --out charuco.png  # imprimir al 100% y medir
@@ -53,7 +71,7 @@ python scripts/calibrate_intrinsics.py --video cam1_tablero.mp4 --name CAM1 \
 python scripts/calibrate_extrinsics.py --intrinsics sesion/calib/cam1_intr.json \
     --frame-from sesion/videos/cam1.mp4 --click --out sesion/calib/cam1.json
 
-# 3. Sesión: describir cámaras, vídeos, sincronización y detectores (ver roca/session.py)
+# 3. Sesión: describir cámaras, vídeos, sincronización y detectores (ver roca/offline/session.py)
 python scripts/run_video.py sesion/session.json --solo-3d       # reconstrucción y caché de detecciones
 python scripts/preview_detections.py sesion/session.json --camera CAM1 --out cam1_preview.mp4
 python scripts/run_video.py sesion/session.json                 # análisis, nota e informe web
@@ -88,7 +106,7 @@ con 10 cámaras calibradas y sincronizadas y mocap de 132 marcadores. ROCA lo us
 
 1. **Entrenar** el detector del caballo (mapeo PFERD → 26 puntos de ROCA en `training/pferd_mapping.json`).
 2. **Validar** el pipeline de vídeo real de extremo a extremo (calibración, detección 2D, triangulación
-   y suavizado) contra el mocap, con el mismo código que una sesión de pista (`roca/session.py`).
+   y suavizado) contra el mocap, con el mismo código que una sesión de pista (`roca/offline/session.py`).
 
 ```bash
 # Datos (Harvard Dataverse, doi:10.7910/DVN/2EXONE) -> data/PFERD/dataset/<ID_n>/{CAM_DATA,KP2D_DATA,VIDEO_DATA}
@@ -121,7 +139,7 @@ Resultados actuales (caballo de test ID_1, 10 s al trote, 6 cámaras):
 | Simulado 3 px / 8 px | 2,2 / 6,7 cm | En PFERD 1 px ≈ 0,9 cm (1080p, cámaras a ~15 m) |
 | SuperAnimal sin ajustar | 23 cm | Nariz, nuca, rodillas, corvejones y cascos 6–10 cm; cruz, dorso, grupa, hombros y caderas 37–57 cm por **sesgo de definición** (su "neck_base" no es la cruz; su "thai" es el muslo, no la cadera). Lo corrige el ajuste con PFERD |
 
-Guía paso a paso para entrenar en un PC con GPU NVIDIA (Windows), con tiempos: [docs/ENTRENAMIENTO_PC.md](docs/ENTRENAMIENTO_PC.md).
+Guía paso a paso para entrenar en un PC con GPU NVIDIA (Windows), con tiempos: [docs/tecnico/ENTRENAMIENTO_PC.md](docs/tecnico/ENTRENAMIENTO_PC.md).
 
 Licencia de los datos de PFERD: sólo investigación no comercial y sin redistribución (los datos y los
 modelos entrenados con ellos se quedan en `data/` y `modelos/`, ignorados por git). Para un producto
@@ -132,16 +150,16 @@ visible por todas las cámaras al inicio (`"sync": {"method": "flash"}`).
 
 Suavizado temporal: `"smoother": "butterworth"` (por defecto) o `"kalman"`, que pondera cada punto por su
 fiabilidad (cámaras que coinciden, error de reproyección), rechaza saltos imposibles y da la incertidumbre
-de cada punto (`roca/smoothing.py`). Compararlos en PFERD: `validate_pferd.py ... --smoother kalman`.
+de cada punto (`roca/core/smoothing.py`). Compararlos en PFERD: `validate_pferd.py ... --smoother kalman`.
 
 En la pista, antes de desmontar: `python scripts/check_field.py grabacion/toma1 --write-session grabacion/toma1/session.json`
 (fps, resoluciones, flash visto por todas, nitidez y exposición; deja el `session.json` con los desfases).
-Lista completa de la visita: [docs/VISITA_CAMPO.md](docs/VISITA_CAMPO.md).
+Lista completa de la visita: [docs/campo/VISITA_CAMPO.md](docs/campo/VISITA_CAMPO.md).
 
 ## Reentrenamiento eficiente (multivista)
 
 Con las cámaras calibradas, cada etiqueta manual rinde por todas las cámaras y muchas etiquetas salen
-solas. Guía completa con el porqué y los papers: [docs/REENTRENAMIENTO.md](docs/REENTRENAMIENTO.md).
+solas. Guía completa con el porqué y los papers: [docs/tecnico/REENTRENAMIENTO.md](docs/tecnico/REENTRENAMIENTO.md).
 
 ```bash
 python scripts/select_frames.py sesion/session.json --n 40 --out sesion/seleccion.json      # qué etiquetar
@@ -156,41 +174,77 @@ python training/train_horse.py --project-dir modelos_r2 --labeled data/pferd_dlc
 Para calibrar la nota: pestaña **Comparar con juez** del informe (notas del juez por ejercicio, acuerdo con
 ROCA, exportar JSON) y `python scripts/compare_judges.py jueces/*.json` para juntar reprises y jueces.
 
+## Modo en vivo
+
+Mientras se graba, ROCA sigue al binomio con varias cámaras, triangula en el momento lo que una sola cámara no ve
+y dice al jinete por voz la corrección más importante. Funciona con `say` en el Mac o con una página que el móvil
+del jinete abre en la WiFi de la pista. Al terminar, lanza el 3D completo y el informe muestra los avisos dados en
+la línea de tiempo.
+
+```bash
+roca live --camaras 0 1 --calib c0.json c1.json --voz mac+web --grabar sesiones/2026-12-03   # en la pista
+roca live sesiones/pista_2026-11-12/session.json --replay --desde 60 --durante 150 --voz none # reproducción
+```
+
+Diseño, presupuestos y criterios de aceptación: [docs/fabrica/ESPEC_TIEMPO_REAL.md](docs/fabrica/ESPEC_TIEMPO_REAL.md).
+Reglas y avisos para amateurs adultos: [docs/fabrica/ESPEC_AMATEUR.md](docs/fabrica/ESPEC_AMATEUR.md). Montaje de cámaras
+(≥ 2,5–3 m de altura, alrededor de la pista): [docs/campo/VISITA_CAMPO.md](docs/campo/VISITA_CAMPO.md).
+
 ## Estructura
+
+```
+roca/
+  core/        geometría y base: pista, cámara, calibración, triangulación, suavizado, esqueleto, vídeo
+  detectors/   detectores 2D de caballo y jinete
+  metrics/     métricas de doma sobre la reconstrucción 3D
+  offline/     análisis de después: sesión, pipeline, análisis, nota, informe, consejos, hoja de ejercicios
+  live/        modo en vivo: captura, detección rápida, fusión causal, avisos y voz
+  data/        PFERD, etiquetado, multivista y generador sintético
+  cli.py       orden `roca`
+scripts/       herramientas (todas accesibles con `roca <subcomando>`); scripts/fabrica/: utilidades de la fábrica
+training/      entrenamiento del detector del caballo
+tests/         suite (tests/live/: aceptación del modo en vivo)
+web/           informe web y herramienta de etiquetado
+docs/          producto/ · tecnico/ · campo/ · fabrica/ · reglas/ (índice en docs/README.md)
+sesiones/      una carpeta por grabación (vídeos y trabajo fuera de git)
+```
+
+Las rutas antiguas (`roca.triangulation`, `roca.session`…) siguen funcionando para scripts y cuadernos antiguos;
+el código nuevo usa las nuevas (`roca.core.triangulation`, `roca.offline.session`…).
 
 | Ruta | Qué hace |
 |---|---|
-| `roca/arena.py` | Pista 40×20, letras y puntos de control topográficos |
-| `roca/skeleton.py` | 26 keypoints de caballo (mapeables a hSMAL/PFERD) y 18 de jinete (con talón y punta del pie) |
-| `roca/camera.py` | Modelo pinhole, proyección, **calibración extrínseca con las letras** (homografía + LM) |
-| `roca/triangulation.py` | **RANSAC por pares** vectorizado con triangulación óptima de dos vistas (corrección epipolar), relleno de huecos y filtro Butterworth |
-| `roca/smoothing.py` | Suavizado Kalman + RTS en 3D con incertidumbre por punto y rechazo de saltos |
-| `roca/multiview.py` | Pseudo-etiquetas multivista, selección de frames para etiquetar, proyección con distorsión, triangulación de clics |
-| `roca/labeling.py` | Estado y geometría de la herramienta de etiquetado multivista |
-| `roca/dlc_io.py` | Escritura de etiquetas para DeepLabCut (caballo) y COCO keypoints (jinete) |
-| `roca/protocol.py` | Hoja de ejercicios (Anexo II, alevines): textos, directrices, coeficientes, controles medibles y ruta |
-| `roca/segmentation.py` | Divide la trayectoria en los 13 ejercicios |
+| `roca/core/arena.py` | Pista 40×20, letras y puntos de control topográficos |
+| `roca/core/skeleton.py` | 26 keypoints de caballo (mapeables a hSMAL/PFERD) y 18 de jinete (con talón y punta del pie) |
+| `roca/core/camera.py` | Modelo pinhole, proyección, **calibración extrínseca con las letras** (homografía + LM) |
+| `roca/core/triangulation.py` | **RANSAC por pares** vectorizado con triangulación óptima de dos vistas (corrección epipolar), relleno de huecos y filtro Butterworth |
+| `roca/core/smoothing.py` | Suavizado Kalman + RTS en 3D con incertidumbre por punto y rechazo de saltos |
+| `roca/data/multiview.py` | Pseudo-etiquetas multivista, selección de frames para etiquetar, proyección con distorsión, triangulación de clics |
+| `roca/data/labeling.py` | Estado y geometría de la herramienta de etiquetado multivista |
+| `roca/data/dlc_io.py` | Escritura de etiquetas para DeepLabCut (caballo) y COCO keypoints (jinete) |
+| `roca/offline/protocol.py` | Hoja de ejercicios (Anexo II, alevines): textos, directrices, coeficientes, controles medibles y ruta |
+| `roca/offline/segmentation.py` | Divide la trayectoria en los 13 ejercicios |
 | `roca/metrics/` | Pisadas y aires (paso/trote/galope y mano), transiciones, paradas, figuras, nuca (HNP), jinete, eventos sancionables |
-| `roca/analysis.py` | Aplica las métricas a cada ejercicio |
-| `roca/scoring.py` | Notas 0-10 por reglas trazables (Anexo I, coeficientes, *firewall* FEI, Art. 19) |
-| `roca/advice.py` | Oportunidades de mejora ordenadas por puntos recuperables + ejercicios de entrenamiento |
-| `roca/synth.py` | Generador sintético: cinemática, rig de cámaras y detecciones 2D simuladas |
-| `roca/pipeline.py` | Orquestación del PoC; `triangulate_session` es el mismo código para vídeo real |
-| `roca/video.py` | Lectura de vídeo (OpenCV) y sincronización por flash |
-| `roca/calibration.py` | Calibración intrínseca ChArUco, corrección de distorsión, extrínseca con letras, E/S de cámaras |
+| `roca/offline/analysis.py` | Aplica las métricas a cada ejercicio |
+| `roca/offline/scoring.py` | Notas 0-10 por reglas trazables (Anexo I, coeficientes, *firewall* FEI, Art. 19) |
+| `roca/offline/advice.py` | Oportunidades de mejora ordenadas por puntos recuperables + ejercicios de entrenamiento |
+| `roca/data/synth.py` | Generador sintético: cinemática, rig de cámaras y detecciones 2D simuladas |
+| `roca/offline/pipeline.py` | Orquestación del PoC; `triangulate_session` es el mismo código para vídeo real |
+| `roca/core/video.py` | Lectura de vídeo (OpenCV) y sincronización por flash |
+| `roca/core/calibration.py` | Calibración intrínseca ChArUco, corrección de distorsión, extrínseca con letras, E/S de cámaras |
 | `roca/detectors/` | RTMW / RTMPose (jinete), DeepLabCut SuperAnimal / modelo propio (caballo), traducción de esqueletos |
-| `roca/session.py` | Pipeline con vídeo real: `session.json` → detecciones (con caché) → 3D → nota |
-| `roca/pferd.py` | Lectura de PFERD (cámaras, keypoints, mocap), mapeo a ROCA, sesiones y detector de referencia |
+| `roca/offline/session.py` | Pipeline con vídeo real: `session.json` → detecciones (con caché) → 3D → nota |
+| `roca/data/pferd.py` | Lectura de PFERD (cámaras, keypoints, mocap), mapeo a ROCA, sesiones y detector de referencia |
 | `training/` | Conversión PFERD → DeepLabCut, mapeo de marcadores y entrenamiento del detector del caballo |
 | `scripts/validate_pferd.py` | Validación del pipeline de vídeo real contra el mocap de PFERD |
 | `scripts/download_pferd.py`, `scripts/pferd_report.py`, `scripts/pferd_overlay.py` | Descarga de PFERD (reanudable, con MD5), resumen de validaciones y visor para la web, vídeo con el esqueleto |
 | `scripts/select_frames.py`, `scripts/label_tool.py`, `scripts/make_pseudolabels.py` | Reentrenamiento eficiente: qué etiquetar, etiquetado multivista en el navegador, pseudo-etiquetas |
 | `scripts/check_field.py`, `scripts/compare_judges.py` | Comprobación de vídeos en la pista; acuerdo de la nota con los jueces |
-| `roca/report.py` | Exporta `web/data/report.js` y `motion.js` |
+| `roca/offline/report.py` | Exporta `web/data/report.js` y `motion.js` |
 | `web/` | Front: visor Three.js, hoja de puntuación, mejoras, análisis, comparar con juez, calidad 3D |
 | `web/label/` | Interfaz de la herramienta de etiquetado (la sirve `scripts/label_tool.py serve`) |
-| `docs/ARQUITECTURA.md` | Diseño del sistema real, hardware y hoja de ruta |
-| `docs/ROCA_Propuesta_Tecnica.pdf` | Documento de propuesta con capturas (`scripts/capturas_web.py` + `scripts/build_doc.py` lo regeneran) |
+| `docs/tecnico/ARQUITECTURA.md` | Diseño del sistema real, hardware y hoja de ruta |
+| `docs/producto/ROCA_Propuesta_Tecnica.pdf` | Documento de propuesta con capturas (`scripts/capturas_web.py` + `scripts/build_doc.py` lo regeneran) |
 
 ## Resultados del PoC (6 cámaras 4K, 50 fps)
 
@@ -207,8 +261,10 @@ las notas de los jueces (ver `hnp_elite_calentamiento_vs_concurso_preprint.pdf`)
 
 ## Documentación de referencia
 
-Documentos de terceros usados como base. No se incluyen en el repositorio por derechos de autor;
-para ejecutar el proyecto no hacen falta.
+Documentos de terceros usados como base. No se incluyen en el repositorio por derechos de autor y para
+ejecutar el proyecto no hacen falta. Se guardan en local en `docs/documentacionDOMA/` (excluida de git), con el texto
+extraído en `docs/documentacionDOMA/txt/` (`swift scripts/fabrica/pdf2txt.swift <pdf> <txt>`), que es lo que leen los
+agentes para citar artículo y página.
 
 - `12-Reglamento-Equitacion-Trabajo-2026-def.pdf`: pruebas, tabla 0-10, hojas de ejercicios, penalizaciones.
 - `fei_manual_jueces_doma_2025.pdf`, `usdf_glosario_juicio_2015.pdf`: criterios de juicio.

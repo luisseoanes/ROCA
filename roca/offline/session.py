@@ -17,7 +17,7 @@ Ejemplo de session.json (rutas relativas al propio fichero):
   "stride": 1,                               // 2 = analizar un frame de cada dos (más rápido)
   "min_conf": 0.4,
   "thr_px": 12,                              // umbral de RANSAC (px); subir con cámaras de menos resolución o detector ruidoso
-  "smoother": "butterworth",                 // o "kalman" / {"type": "kalman", "q_scale": 1.0} (roca/smoothing.py)
+  "smoother": "butterworth",                 // o "kalman" / {"type": "kalman", "q_scale": 1.0} (roca/core/smoothing.py)
   "detectors": {"horse": {"type": "superanimal"},
                 "rider": {"type": "rtmpose", "model": "wholebody", "track": true}},  // ver detectors/rider.py
   "work_dir": "work"
@@ -32,14 +32,14 @@ from pathlib import Path
 
 import numpy as np
 
-from . import detectors as DET
+from .. import detectors as DET
 from .advice import opportunities
 from .analysis import analyze
-from .calibration import load_camera, undistort_points
+from ..core.calibration import load_camera, undistort_points
 from .pipeline import N_H, triangulate_session
 from .scoring import score
-from .skeleton import HORSE_KP, LEGS, RIDER_KP, hidx
-from .video import brightness_signal, estimate_offsets, probe
+from ..core.skeleton import HORSE_KP, LEGS, RIDER_KP, hidx
+from ..core.video import brightness_signal, estimate_offsets, probe
 
 ALL_KP = HORSE_KP + RIDER_KP
 
@@ -268,7 +268,7 @@ def save_reconstruction(rec: dict, path: str | Path) -> Path:
 def run_session(cfg: dict, detectors: dict | None = None, log=print, save_npz: str | Path | None = None) -> dict:
     """save_npz: guarda la reconstrucción ANTES de analizar, para no perder el 3D si el análisis falla.
     Si la trayectoria no sigue la reprise (`segmentation` no encuentra los ejercicios: clases libres), en vez de
-    fallar se analiza como sesión libre (`roca.free_session`): aires, postura y 3D, sin nota."""
+    fallar se analiza como sesión libre (`roca.offline.free_session`): aires, postura y 3D, sin nota."""
     rec = reconstruct(cfg, detectors, log)
     X, fps = rec["X"], rec["fps"]
     if save_npz:
@@ -279,7 +279,7 @@ def run_session(cfg: dict, detectors: dict | None = None, log=print, save_npz: s
         opp = opportunities(sc)
         log(f"[4/4] Puntuación: {sc['total']}/{sc['max']} = {sc['percent']}%  ({len(opp)} áreas de mejora)")
     except RuntimeError as e:
-        if not str(e).startswith("Ejercicio"):      # solo el "no se encontró" de roca/segmentation.py
+        if not str(e).startswith("Ejercicio"):      # solo el "no se encontró" de roca/offline/segmentation.py
             raise
         from .free_session import analyze_free, free_score
         log(f"[4/4] AVISO: no se reconoce la reprise ({e}). Informe de sesión libre, sin nota.")

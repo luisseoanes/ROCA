@@ -19,9 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-from roca.session import _cache_key, frame_plan, load_session, resolve_offsets  # noqa: E402
-from roca.skeleton import HORSE_EDGES, HORSE_KP, RIDER_EDGES, RIDER_KP, edges_idx  # noqa: E402
-from roca.video import iter_frames, probe  # noqa: E402
+from roca.offline.session import _cache_key, frame_plan, load_session, resolve_offsets  # noqa: E402
+from roca.core.skeleton import HORSE_EDGES, HORSE_KP, RIDER_EDGES, RIDER_KP, edges_idx  # noqa: E402
+from roca.core.video import iter_frames, probe  # noqa: E402
 
 
 def draw(img, kp, conf, edges, color, min_conf, names=None):

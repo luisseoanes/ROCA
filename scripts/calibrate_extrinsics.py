@@ -2,7 +2,7 @@
 
 Necesita la intrínseca (calibrate_intrinsics.py) y los píxeles de al menos 4 puntos de la
 pista (recomendado 6+, repartidos). Los puntos son la base de cada letra en el suelo
-(A K E H C M B F D X G) y las esquinas AK AF CH CM. Ver roca/arena.py.
+(A K E H C M B F D X G) y las esquinas AK AF CH CM. Ver roca/core/arena.py.
 
 Dos formas de dar los píxeles:
   --points puntos_cam1.json       {"A": [u, v], "K": [u, v], ...}
@@ -25,9 +25,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np  # noqa: E402
 
 from roca import arena  # noqa: E402
-from roca.calibration import calibrate_extrinsics, save_camera  # noqa: E402
-from roca.camera import Camera  # noqa: E402
-from roca.video import read_frame  # noqa: E402
+from roca.core.calibration import calibrate_extrinsics, save_camera  # noqa: E402
+from roca.core.camera import Camera  # noqa: E402
+from roca.core.video import read_frame  # noqa: E402
 
 CORNER_KEYS = {"1": "AK", "2": "AF", "3": "CH", "4": "CM"}
 

@@ -11,13 +11,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from roca import arena  # noqa: E402
-from roca.analysis import analyze  # noqa: E402
-from roca.camera import calibrate_extrinsics_planar  # noqa: E402
+from roca.offline.analysis import analyze  # noqa: E402
+from roca.core.camera import calibrate_extrinsics_planar  # noqa: E402
 from roca.metrics.geometry import fit_circle  # noqa: E402
-from roca.protocol import DEMO_PROFILE, IDEAL_PROFILE  # noqa: E402
-from roca.scoring import BASE, score  # noqa: E402
-from roca.synth import make_rig, simulate_ride  # noqa: E402
-from roca.triangulation import triangulate  # noqa: E402
+from roca.offline.protocol import DEMO_PROFILE, IDEAL_PROFILE  # noqa: E402
+from roca.offline.scoring import BASE, score  # noqa: E402
+from roca.data.synth import make_rig, simulate_ride  # noqa: E402
+from roca.core.triangulation import triangulate  # noqa: E402
 
 
 @pytest.fixture(scope="module")

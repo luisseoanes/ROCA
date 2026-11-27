@@ -1,12 +1,18 @@
-# Verificación del modo en vivo (ola 3)
+> **Nota (27-11-2026):** después de esta verificación se reorganizó el repositorio. Las rutas `roca/<módulo>.py` que
+> se citan aquí están ahora en `roca/core/`, `roca/offline/` o `roca/data/`, y los documentos en `docs/producto/`,
+> `docs/tecnico/` y `docs/campo/`. Este informe se deja tal como se escribió.
+
+# Verificación del modo en vivo (ola 3, ciclo 2)
 
 **Fecha:** 26-11-2026 · **Verificador:** `roca-verificador`
 
-**Resumen: NO APTO para probar en la pista.** Todos los criterios de la ESPEC §3 se cumplen en el sintético y
-en el benchmark, y la suite da 75/75. Pero con el vídeo real del 12-11 el Coach da avisos de aire **sin ningún
-dato** (velocidad, frecuencia y aire de la ventana a `None`, cobertura 3D del 0 %). Eso incumple la regla dura de
-la ESPEC §4.4: «nunca se avisa con métricas `None`». Además, el 3D que se lanza al terminar falla en cualquier
-sesión que no sea la reprise completa. Los dos arreglos son acotados (ver F1 y F2).
+**Resumen: APTO para probar en la pista**, con condiciones: cámaras a 2,5–3 m o más, y SuperAnimal solo como
+prototipo. Los fallos graves del ciclo 1 (F1 y F2) están resueltos **en el comportamiento**. Las pruebas con el vídeo
+real dan 0 avisos sin datos y 0 avisos de reprise en la clase libre, y el 3D se guarda siempre. Quedan tres
+pendientes que no bloquean la prueba:
+- **F10.** Los tests nuevos de avisos son débiles: con F1 y F4 deshechos siguen 12/12 en verde.
+- **F11.** El informe de después revienta si la reconstrucción sale vacía.
+- **F12.** «Hombros sobre la cadera» a 180,4 s es un aviso al límite que no se puede comprobar en el vídeo.
 
 ---
 
@@ -14,234 +20,290 @@ sesión que no sea la reprise completa. Los dos arreglos son acotados (ver F1 y 
 
 | Comando | Resultado |
 |---|---|
-| `.venv-dlc/bin/python scripts/fabrica/estado.py` | 6 módulos `listo`: captura 6/0/0, detector 4/0/0, fusión 9/0/0, avisos 7/0/0, voz 5/0/0, integración 3/0/0; suite antigua 38/0/0; bench.json: sí (79 s) |
-| `.venv-dlc/bin/python -m pytest tests -q` | **75 passed** en 74,6 s |
-| `.venv-dlc/bin/python -m pytest tests/live -q -s` | **37 passed** en 65 s (salidas copiadas en la tabla §2) |
-| `.venv-dlc/bin/python scripts/fabrica/bench_live.py --salida <tmp>/bench_verif.json` | 2 cámaras en paralelo: 36,4 / 37,0 Hz; caballo 18,2 / 18,5 Hz; inferencia p50 25,1 ms, p95 43,6 ms; 1 cámara 45,9 Hz. Calidad: jinete 150/150 frames a 0,39 / 0,5 px, caballo 150/150 a 1,66 / 2,5 px. Se escribió en `<tmp>` para no pisar `docs/fabrica/bench.json` del detector |
+| `.venv-dlc/bin/python scripts/fabrica/estado.py` | 6 módulos `listo`: captura 6/0/0, detector 4/0/0, fusión 9/0/0, avisos 9/0/0, voz 5/0/0, integración 3/0/0; suite antigua 38/0/0; bench.json: sí. `estado.py` solo cuenta los tests originales de cada módulo, no los ficheros nuevos |
+| `.venv-dlc/bin/python -m pytest tests -q` | **95 passed**, 2 avisos de DeepLabCut, 88,4 s. Coincide con lo que declara el integrador |
+| `.venv-dlc/bin/python -m pytest tests/live -q -s` | **57 passed** en 79 s. Las salidas, en la tabla §2 |
+| `.venv-dlc/bin/python scripts/fabrica/bench_live.py --salida <tmp>/bench.json` | 2 cámaras en paralelo: 36,2 / 36,8 Hz. Caballo: 18,1 / 18,4 Hz. Inferencia p50 26,0 ms, p95 42,3 ms. 1 cámara: 44,5 Hz. Calidad: jinete 150/150 a 0,39 / 0,50 px, caballo 150/150 a 1,66 / 2,51 px. Carga media de la máquina: 2,6 al empezar y 3,4 al acabar. Se escribió en `<tmp>` para no pisar `docs/fabrica/bench.json` |
 
-Los scripts propios del verificador están en el directorio temporal de la sesión (no en el repositorio):
-`fusion_coach.py` (Coach alimentado por la `Fusion` real), `voice_sim.py` (cola real de la voz con las duraciones
-de `say`), `rider_pts.py` (puntos del jinete por frame), `frames.py` y `strip.py` (fotogramas del vídeo).
+Los scripts del verificador están en el directorio temporal de la sesión, no en el repositorio:
+- `c2/mutar.py`: deshace un arreglo en una copia del repositorio y pasa los tests;
+- `c2/cache_coach.py`: `Fusion` y `Coach` sobre las detecciones en caché, de forma determinista, con y sin reprise;
+- `c2/strip3.py`: tiras de fotogramas;
+- `fusion_coach.py`, `frames.py` y `fusion_antes_F3.py`, del ciclo 1.
 
 ## 2. ESPEC §3, fila por fila
 
 | Criterio (mínimo) | Medido | Cumple | Evidencia |
 |---|---|---|---|
-| ≥ 8 Hz por cámara, 2 cámaras 1080p | 36,4 / 37,0 Hz (bench); 36,4 / 35,8 Hz (test); de punta a punta real: 28,1 / 29,9 Hz (273–293 s) y 24,1 / 21,4 Hz (60–210 s), con la fuente limitada a 30 fps | sí (meta 15 sí) | `bench_live.py`; `test_velocidad_dos_camaras_en_paralelo`; `run_live.py --replay` |
-| 18 puntos del jinete en cada frame procesado | Jinete en todos los frames (no 1 de cada k). Con el jinete a la vista: IPHONE 363/392 frames con los 18 puntos a conf ≥ 0,3 (93 %), SAMSUNG 199/209 (95 %); 60/60 en 8400–8460. Los frames sin jinete son tramos fuera de campo | sí, con matiz: 5–7 % de los frames con el jinete visible traen < 18 puntos | `rider_pts.py` (frames 8190–8790, detector secuencial) |
-| Caballo actualizado ≥ 3 Hz por cámara | 18,2 / 18,5 Hz detectado (no propagado) | sí (meta 8 sí) | `bench_live.py` |
-| Imagen → LiveState p95 ≤ 400 ms | Sintético 112 ms; real 273–293 s 107 ms (máx. 364); real 60–210 s 236 ms; modo cámaras con ficheros 185 ms | sí; meta 200 ms no siempre | `test_de_punta_a_punta_sintetico`; `run_live.py`. **No incluye** el retardo de captura de una cámara real (sensor → `read()`), ver R1 |
-| Imagen → inicio de la voz p95 ≤ 1,5 s | No medido con audio real. Imagen→aviso p95: 48 ms (1 aviso) y 109 ms (8 avisos). Arranque de `say -o` medido: 0,41–0,48 s. Simulación con la cola real y la secuencia de avisos del demo por `Fusion`: imagen→sonido p50 = p95 = 0,52 s, 0 descartados. Peor caso calculado: un aviso de aire 1,5 s después de la frase más larga (2,16–2,34 s de audio) espera ~1,1 s → ~1,6 s | sí, **estimado**; el peor caso pasa de 1,5 s | `voice_sim.py`; `latencias.json` |
-| `Fusion.update` 6 cámaras ≤ 10 ms | Solo: p50 2,38 ms, p95 2,47 ms. Dentro del motor (hilos que compiten por el GIL): p50 7,4 ms, p95 10,3 ms | sí (el criterio es la llamada sola; meta 3 ms sí) | `test_precision_y_cobertura_6_camaras`; `fusion_coach.py`; `latencias.json` del test del motor |
-| MPJPE causal ≤ 4,5 cm | 4,17 cm | sí (meta 4,0 no) | `test_precision_y_cobertura_6_camaras` |
+| ≥ 8 Hz por cámara, 2 cámaras 1080p | Bench: 36,2 / 36,8 Hz. Test: 37,0 / 36,2 Hz. En vivo con vídeo real: 28,9 / 29,7 Hz (273–293 s), 23,5 / 21,7 Hz (60–210 s), 26,3 / 25,2 Hz (modo cámaras) | sí (meta 15: sí) | `bench_live.py`; `test_velocidad_dos_camaras_en_paralelo`; `run_live.py` |
+| 18 puntos del jinete en cada frame procesado | Jinete en 150/150 frames de las dos cámaras (bench). El detector no ha cambiado desde el ciclo 1 salvo F7, que solo toca el repliegue a CPU; sigue valiendo la medida del ciclo 1 (93–95 % de frames con los 18 puntos cuando el jinete se ve) | sí, con el mismo matiz | `bench_live.py` |
+| Caballo actualizado ≥ 3 Hz por cámara | 18,1 / 18,4 Hz | sí (meta 8: sí) | `bench_live.py` |
+| Imagen → LiveState p95 ≤ 400 ms | Sintético 111 ms. Real 273–293 s: 99 ms (máx. 364). Real 60–210 s: 238 y 237 ms. Modo cámaras: 189 ms | sí (meta 200: no siempre) | `test_de_punta_a_punta_sintetico`; `run_live.py`. No incluye el retardo sensor→PC de una cámara real (R1) |
+| Imagen → inicio de la voz p95 ≤ 1,5 s | No medido con audio real. Imagen→aviso: 90 ms (sintético). F8 ya no deja hueco: la estimación `speech_s` frente a la duración real (arranque de `say` de 0,45 s + audio medido) es de 2,18 s frente a ~1,7 s en «Hombros sobre la cadera», de 2,89 frente a 2,66 en «Mantén el trote, activa la pierna» y de 2,54 frente a ~2,79 en «Atención: jinete fuera del caballo». El peor caso que queda es esperar ~0,25 s en la cola, así que imagen→sonido sale en ≈ 0,8 s | sí, **estimado** | `say -o` + `afinfo`; `coach.speech_s` |
+| `Fusion.update` 6 cámaras ≤ 10 ms | p50 2,51 ms, p95 2,59 ms (media 2,35 ms en el test) | sí (meta 3: sí) | `test_precision_y_cobertura_6_camaras`; `fusion_coach.py` |
+| MPJPE causal ≤ 4,5 cm | 4,12 cm | sí (meta 4,0: no) | el mismo |
 | Cobertura 3D ≥ 97 % | 100,0 % | sí | el mismo |
-| Caballo con una cámara ≤ 0,5 m | cámara 4: 0,17 m en el 92 % de los frames; cámara 0: 0,30 m en el 100 % | sí. En real deja de valer con cámaras bajas, ver F3 | `test_una_sola_camara_da_posicion_en_pista` |
-| Avisos falsos con `IDEAL_PROFILE` ≤ 1/min | Estados verdad: 0/min. Con la `Fusion` real: 0/min (semillas 7 y 11) | sí (meta 0,3 sí) | `test_sin_avisos_falsos_en_recorrido_ideal`; `fusion_coach.py` |
-| Tronco 15° atrás 3 s, aviso ≤ 2,5 s | 1,36 s | sí (meta 1,5 sí) | `test_detecta_tronco_atras` |
-| Separación ≥ 4 s, salvo seguridad y aire (≥ 1,5 s) | Demo con estados verdad: test en verde. Demo por `Fusion`: mínimo 1,92 s entre cualquier par y 4,52 s entre figura/postura; cooldowns sin violar. A 12,5 Hz: 4,24 / 4,56 s | sí | `test_avisos_con_errores_reales_del_demo`; `fusion_coach.py` |
-| Ruptura del galope del ej. 8 (155,2–158,1 s), también por `Fusion` | Estados verdad: avisado (test). Por `Fusion`: «mantener_galope» a 157,40 s (25 Hz) y 157,44 s (12,5 Hz), 0,7 s antes de que retome el galope | sí, con 0,7 s de margen | `fusion_coach.py` (no hay test para el camino por `Fusion`) |
+| Caballo con una cámara ≤ 0,5 m | cám. 4: 0,17 m en el 91 % de los frames; cám. 0: 0,32 m en el 100 % | sí | `test_una_sola_camara_da_posicion_en_pista` |
+| Avisos falsos con `IDEAL_PROFILE` ≤ 1/min | Estados verdad: 0/min. `Fusion` real: 0/min | sí (meta 0,3: sí) | `test_sin_avisos_falsos_en_recorrido_ideal`; `fusion_coach.py` |
+| Tronco 15° atrás 3 s, aviso ≤ 2,5 s | 1,36 s | sí (meta 1,5: sí) | `test_detecta_tronco_atras` |
+| Separación ≥ 4 s, salvo seguridad y aire (≥ 1,5 s) | `Fusion` a 25 Hz: mínimo de 4,52 s entre todos. A 12,5 Hz: 3,44 s entre todos y 4,56 s entre los de figura y postura. Cooldowns respetados | sí | `test_avisos_con_errores_reales_del_demo`; `fusion_coach.py` |
+| Ruptura del galope del ej. 8 (155,2–158,1 s), también por `Fusion` | «mantener_galope» a 157,40 s (25 Hz) y a 157,44 s (12,5 Hz) | sí | `fusion_coach.py` |
 
-**Todas las filas de §3 se cumplen.** El NO APTO viene del comportamiento con datos reales, que §3 no mide
-(sección 4).
+**Todas las filas de §3 se cumplen.**
 
-## 3. Tests de aceptación: ¿se ha debilitado alguno?
+## 3. ¿Están resueltos F1–F8? (reproducidos con los escenarios del ciclo 1)
 
-`tests/live/` no tiene commit, así que no hay `git diff`. Se ha revisado el contenido de cada fichero frente a la
-ESPEC y las fechas de modificación: `conftest.py`, `test_fusion.py`, `test_voice.py` y `test_engine.py` no se han
-tocado desde que se crearon (21:09–21:10). Solo cambiaron los cuatro que declara el orquestador:
+| Fallo | Estado | Evidencia |
+|---|---|---|
+| **F1.** Avisos de aire sin datos; reprise «encontrada» en una clase libre | **Resuelto** | `run_live.py --replay --desde 60 --durante 150 --voz none --sin-3d`: **0 avisos** (antes 8), `ejercicio` None en los 4013 estados (el `RepriseTracker` ya no se engancha). Con `--sin-reprise`: 0 avisos. Determinista (`cache_coach.py`): 1 aviso, `tronco_atras` a 180,3 s, con y sin reprise. Al deshacer los arreglos del Coach y del tracker vuelven `vuelve_trote` a 93,2 s y 108,2 s, en el «ejercicio 1» de una clase libre: el arreglo es el que lo corrige |
+| **F2.** El 3D de después falla fuera de la reprise | **Resuelto en parte** | `reconstruction.npz` se guarda siempre (comprobado). La degradación a sesión libre la probó el integrador con 25 s. Pero con 12 s de grabación (el escenario del ciclo 1) la reconstrucción sale vacía, `analyze` lanza `ValueError` y **no hay informe**: ver F11 |
+| **F3.** Sin velocidad ni aire con una cámara baja | **Resuelto** | 273–293 s: velocidad finita en todo el tramo de 281–286 s, cuando solo ve el iPhone (1,4–2,0 m/s, `cascos_1cam`). Antes era None y el Coach pasaba a `halt`. Los 5 tests nuevos **fallan los 5** con `fusion_antes_F3.py` (comprobado en una copia del repositorio) |
+| **F4.** Talón y mano no fiables | **Resuelto** | En real, el talón solo tiene dato el 0,1–0,6 % del tiempo y la mano el 0 %. Los 3 «Talón abajo» del ciclo 1 desaparecen y 273–293 s pasa de 1 aviso («Talón abajo», 279,6 s) a 0. Al deshacer F4 + F1 salen 7 avisos (3 «Talón abajo» con −5° a −16°) |
+| **F5.** Deriva por fps nominales | **Resuelto** (con ficheros) | Modo cámaras, 12 s: fps medidos 30,05 / 30,03, deriva −18 / −10 ms → remuestreo automático en 3 s; `session.json` con `*_cfr.mp4` y `offset_frames` 0. Tests de `test_sources_grabacion.py` correctos. Sin probar con cámaras físicas (R1) |
+| **F6.** `src._recorder` | **Resuelto** | `run_live.py:355` usa `set_recorder` |
+| **F7.** Carrera en el repliegue de YOLOX | **Resuelto** | `detect.py:118-130`: copia de CPU bajo `_MODELS_LOCK`; nunca toca `m.session`. `test_detect_hilos.py`: 2/2 |
+| **F8.** Voz pisada | **Resuelto** | ver la fila de §3; no hay test (F10) |
 
-- `test_sources.py` (`_idx` lee el canal verde): **no debilita.** El índice se sigue comprobando exacto, y el
-  defecto era del códec `mp4v`.
-- `test_detect.py` (`_reference` descomprime una vez): **no debilita.** Los umbrales (90 %, 12 px, 80 %, 20 px) no
-  cambian.
-- `test_contracts.py` (≥ 4 de 6 cámaras ven el caballo): **aflojamiento menor y justificado.** En `F//2` las
-  cámaras dan `[22, 22, 23, 23, 0, 24]` puntos del caballo: la cámara 4 no lo ve, así que el valor exacto sería
-  ≥ 5. Es un test del mundo sintético, no de un módulo, y no afecta a ningún criterio.
-- `test_coach.py`: la separación de 4 s ya no se aplica a los avisos de aire, que pasan a exigir ≥ 1,5 s entre
-  cualquier par. A cambio se ha añadido el test de la ruptura del ej. 8. Es una **relajación**, y coincide con
-  ESPEC §3/§4.4 (decisión del usuario del 26-11). Como verificador no puedo confirmar esa decisión, solo que el
-  test y la ESPEC concuerdan.
+### 3.1 ¿Son fuertes los tests nuevos? (mutaciones en una copia del repositorio)
 
-Fuera de la propiedad declarada en `TAREAS.md`: `roca-fusion` modificó `roca/smoothing.py` (extrajo
-`kf_q`/`kf_predict`/`kf_update`). La suite antigua sigue en verde (38/38), pero el fichero no figura en su fila.
-Los cambios del integrador en `roca/report.py` (`load_cues`, `find_cues`, `cues=`) y `web/app.js` (`CUES`,
-`.cue-marks`) se distinguen bien de los cambios previos del usuario.
+| Arreglo deshecho | `test_coach.py` + `test_coach_real.py` |
+|---|---|
+| F1 en el Coach (`GAIT_STALE_S` infinito, `measured = True`) | **12/12 en verde** |
+| F1 en el tracker (cualquier `horse_xy`, sin límite de saltos, de ruta ni de confirmación) | **12/12 en verde** |
+| Los dos a la vez: vuelven `vuelve_trote` ×2 en la clase libre | **12/12 en verde** |
+| Los dos + quitar el filtro de None en la evidencia | 1 falla (`test_real_sin_none_en_la_evidencia`) |
+| F4 (fiabilidad por segmento, rango del talón, `triang`) | **12/12 en verde** |
+| F1 + F4: 7 avisos en 150 s de clase libre | **12/12 en verde** |
+| F8 (`last_speech_s = 0`) | **12/12 en verde** |
 
-## 4. Prueba de humo real
+- **Fusión** (5/5 fallan con el código anterior), **captura** (API nueva, los tests comprueban fps, deriva y
+  remuestreo frame a frame), **detector** (barrera que fuerza la carrera) e **integrador** (`test_engine_3d`: npz,
+  sesión libre y reprise con nota) tienen tests que protegen su arreglo.
+- **Avisos no**:
+  - `test_real_sin_none_en_la_evidencia` no prueba nada, porque el propio Coach borra los None de la evidencia
+    (`coach.py:398`);
+  - `test_real_sin_avisos_de_aire_sin_cobertura` y `test_real_avisos_respaldados` aceptan los avisos de aire de la
+    clase libre;
+  - el test que añadió el orquestador, `test_no_avisa_de_aire_con_datos_caducados`, empieza a mitad de la reprise
+    con un tracker nuevo que nunca llega a saber el ejercicio, así que las reglas de aire no pueden dispararse ni
+    con el código antiguo.
+- Ver F10.
 
-### 4.1 `run_live.py ... --replay --desde 273 --durante 20 --voz none --sin-3d`
+### 3.2 Tests de aceptación originales: ¿se ha debilitado alguno?
 
-595 estados, 1 aviso, 20,0 s de reloj. Hz 28,1 / 29,9. 549 instantes completos y 46 parciales. Imagen→estado p50
-60 ms, p95 107 ms. Sin errores del detector ni hilos colgados. Reproduce lo que declaró el integrador.
+- `tests/live/` sigue sin commit, así que no hay `git diff`. Desde el ciclo 1 solo ha cambiado `test_coach.py`
+  (22:52).
+- Su contenido es el que se describió en el ciclo 1, más los dos tests del orquestador al final: mismos umbrales
+  (≤ 1 aviso/min, ≤ 2,5 s, ≥ 4 s, ≥ 1,5 s, ruptura del ej. 8, cooldowns). No se ha quitado ningún assert.
+- `conftest.py`, `test_fusion.py`, `test_voice.py`, `test_engine.py`, `test_contracts.py`, `test_sources.py` y
+  `test_detect.py` tienen las mismas fechas que en el ciclo 1.
+- **No se ha debilitado nada.**
 
-Contraste con el vídeo (fotogramas extraídos con OpenCV):
-- **275–277 s.** El caballo **trota** (bípedos diagonales a la vez, tira de 276,0–276,6 s en SAMSUNG). El motor
-  dice `walk` a 275–276 s, `canter` a 277 s y `walk` a 278–280 s. Las frecuencias medidas van de 1,17 a 2,34 Hz,
-  a ambos lados del umbral de 2,05 Hz. **Problema 4 del integrador: confirmado.**
-- **279,6 s, «Talón abajo».** El caballo viene de frente al iPhone y el pie mide unos 15–20 px: el talón no se
-  puede juzgar en la imagen. `heel_down_deg` vale entre −13° y −35° durante **todo** el tramo (talón muy por
-  encima de la punta, impropio de un jinete montado). Eso apunta a un sesgo de la medida, no a un error real.
-  **Problema 5: confirmado y agravado.** El aviso es, como mínimo, no verificable y probablemente falso.
-- **281–286 s.** Solo el iPhone ve al binomio. A 284 s está a ~5 m, en movimiento rápido (tira 283,5–284,1 s), y
-  aun así la cobertura es del 5–9 % (solo los 4 cascos) y la velocidad `None`/0,0. El motor pasa a `halt` y lo
-  mantiene hasta el final (287–293 s, con cobertura 0 %). **Problema 4 («mantiene el último aire»): confirmado.**
-  Ver F1 y F3.
-- `hand_jitter_cm` vale 10–32 cm, frente a un umbral de 6,5 cm, y `rider_lean_deg` salta a +14° a 278 s: el 3D
-  real con dos cámaras a 9 m una de otra y el binomio a 20–30 m es ruidoso.
+### 3.3 Cambios del integrador en el código previo del usuario
 
-### 4.2 Tramo largo: `--desde 60 --durante 150` (medido por el verificador)
+- `roca/session.py`:
+  - lo nuevo es aditivo: `save_reconstruction`, `run_session(save_npz=)`, el `try/except RuntimeError` que solo
+    captura los mensajes que empiezan por «Ejercicio» y `work_dir` en la salida;
+  - el camino de la reprise no cambia;
+  - el resto del diff (`detect_guided_cached`, `smoother`, `dists`, `per_cam_frames`) es trabajo previo del usuario
+    sin commit.
+- `scripts/run_video.py`: una línea (`save_npz=`). La rama `--solo-3d` sigue con su propio `np.savez_compressed`,
+  que duplica `save_reconstruction` (menor).
+- `roca/report.py`: `load_cues`, `find_cues`, `cues=` y la marca `free` en `meta`. Aditivo.
+- `web/app.js`:
+  - `CUES`/`.cue-marks` y el aviso «Sesión libre: sin nota»;
+  - `fmt(null)` da «—»;
+  - pero `movs.filter((m) => m.note < 6)` (`app.js:465`) cuenta el ejercicio libre como «por debajo de 6»
+    (`null < 6` es `true`), como ya anotó el integrador.
+- **El carril de después no empeora**:
+  - `test_session_end_to_end` (reprise sintética completa, nota a < 2 puntos de la verdad) y
+    `test_reprise_completa_sigue_con_nota` pasan;
+  - `roca/free_session.py` reutiliza `roca.metrics` y los ayudantes de `analysis.py`, sin copiar código.
 
-4109 estados, **8 avisos en 2,5 min (3,2 por min)**. Hz 24,1 / 21,4; imagen→estado p95 236 ms; 1396 de 4109
-instantes parciales.
+## 4. Prueba de humo real y preguntas abiertas
 
-| t (s) | Aviso | Evidencia | Contra el vídeo |
-|---|---|---|---|
-| 66,4 | Talón abajo | heel −2,8° | no verificable |
-| **80,97** | **Vuelve al trote** | aire `canter`, `velocidad_ms` None, `frecuencia_hz` None; en `live_log`: `aire_ventana` None y cobertura 0 % desde 78 s | caballo casi invisible al fondo (A). **Aviso sin datos** |
-| **95,97** | **Vuelve al trote** | igual: velocidad y frecuencia None, `activo_s` 8,0 | caballo lejos, en A. **Aviso sin datos** |
-| 109,9 | Talón abajo | heel −21,4° | sesgo, como en 4.1 |
-| 114,4 | Manos quietas sobre la cruz | 15,9 cm | ruido del 3D, poco creíble |
-| 172,5 | Mantén el trote, activa la pierna | aire `walk`, 1,36 m/s | a 172,5 s el caballo va rápido junto al iPhone (patas en el aire): **contradice el vídeo** |
-| 177,9 | Vuelve al trote | `canter`, 1,70 Hz | dudoso |
-| 188,8 | Mantén el trote, activa la pierna | `walk`, 0,8 m/s | dudoso |
+### 4.1 `run_live.py sesiones/pista_2026-11-12/session.json --replay --desde 273 --durante 20 --voz none --sin-3d`
 
-La sesión del 12-11 es un entrenamiento libre (hay palos de slalom en la pista), no la reprise. Aun así,
-`RepriseTracker` se cree en los ejercicios 1 y 2: se alimenta de `horse_xy` de una sola cámara, que salta 8 m en
-1 s (80–83 s). Así se activan las reglas de aire.
+- 596 estados en 20,0 s, **0 avisos** (en el ciclo 1, 1 «Talón abajo» no verificable). 28,9 / 29,7 Hz.
+- 561 instantes completos y 35 parciales.
+- Imagen→estado: p50 58 ms, p95 99 ms, máx. 364 ms. Fusión p95 1,5 ms.
+- Sin errores del detector ni hilos colgados.
+- `live_log`:
+  - 274–277 s: `cruz_3d`/`tronco_3d` con σ de 3–6 cm;
+  - 278–286 s: `cascos_1cam`, velocidad de 1,4–2,5 m/s;
+  - 286 s en adelante: `prediccion` y, después, nada.
+- El aire de la ventana casi siempre es None: `gait_freq_hz` es None en todo el tramo y la velocidad, de
+  1,7–2,1 m/s, cae en la frontera entre paso y trote. En 275–277 s el caballo trota (fotogramas del ciclo 1) y el
+  motor no afirma nada: calla en vez de equivocarse, que es lo correcto, pero **en este montaje el aire casi no se
+  estima** (medido el 18 % de los estados en 60–210 s).
+- `horse_xy` llega a y = 12,5–13,2 m, fuera de la pista de 20 m (±10 m). Es la posición de una sola cámara baja,
+  con su error geométrico (R1/§4.7).
 
-### 4.3 Modo `--camaras` con ficheros como cámaras (medido por el verificador; no estaba probado)
+### 4.2 60–210 s, con reprise y con `--sin-reprise`
 
-`run_live.py --camaras <IPHONE.mp4> <SAMSUNG.mp4> --calib ... --voz none --sin-3d --max-s 12`: funciona.
-Graba 360/361 frames sin descartes, escribe los csv `frame,t,t_wall,descartado`, `session.json` con
-`offset_frames` 0/0 y calibraciones copiadas, y `cues.json`. Imagen→estado p95 185 ms.
+| | Hz | imagen→estado p95 | Avisos | Aire medido |
+|---|---|---|---|---|
+| con reprise | 23,5 / 21,7 | 238 ms | **0** | 18,2 % |
+| `--sin-reprise` | 24,1 / 21,1 | 237 ms | **0** | — |
 
-Después, con `scripts/run_video.py <grab>/session.json --web <tmp>/web` (lo mismo que lanza `launch_3d`):
-**falla** con `RuntimeError: Ejercicio 1: no se encontró el inicio (0.6, 0.0)` (`roca/segmentation.py:31`). No
-deja `reconstruction.npz` ni informe. Con `--solo-3d` sí deja la reconstrucción, pero no hay informe web. Ver F2.
+El integrador obtuvo 1 aviso (180,4 s) con reprise y 0 sin ella. Yo, 0 en los dos casos.
+
+### 4.3 Pregunta: «Hombros sobre la cadera» a 180,4 s. ¿Se ve en el vídeo? ¿Por qué no sale con `--sin-reprise`?
+
+- **No depende de la reprise.**
+  - Con las detecciones en caché (determinista) sale igual con y sin reprise: 180,3 s, −9,9°, `activo_s` 1,0.
+  - Sale también con el 80 % de los estados: −12,4°, `activo_s` 1,0.
+  - Las reglas de postura no miran la reprise (`coach.py:189-200`).
+- **El motivo es que el aviso está en el límite.**
+  - La regla se activa a 179,3 s y **justo** a 1,0 s de persistencia, el tronco deja de ser fiable (180,4 s).
+  - En mis dos ejecuciones en vivo, la regla arranca a 179,3 s y el dato pasa a «no fiable» a 179,87–179,9 s,
+    antes de cumplir la persistencia.
+  - En vivo, qué frames se procesan cambia de una ejecución a otra, y eso decide si sale o no: es azar, no la opción.
+- **En el vídeo no se puede confirmar.** Tiras de fotogramas de 179,2 a 180,55 s cada 0,15 s, en las dos cámaras:
+  - el caballo galopa en una curva, a ~4,5 m/s;
+  - el jinete se ve **más o menos vertical**, quizá algo detrás de la vertical en algunas fases del tranco;
+  - no se aprecian los −10° a −13° sostenidos que mide el motor; sería compatible con el balanceo normal del
+    galope y con el rumbo cambiante de la curva (el tronco se mide en la dirección de avance).
+- **Conclusión:** es un aviso no verificable y dudoso, y además se dispara por azar. Ver F12.
+
+### 4.4 Pregunta: ¿la caída de 38 a 31 Hz del detector era la carga de la máquina?
+
+**Sí.** `test_velocidad_dos_camaras_en_paralelo`, en la misma máquina y uno detrás de otro:
+
+| Condición | Hz por cámara |
+|---|---|
+| en reposo (carga 1,4) | **38,2 / 39,0** |
+| con 4 procesos de numpy en marcha | **27,5 / 27,1** |
+
+- El bench de este ciclo (carga 2,6–3,4) da 36,2 / 36,8 Hz, y el test dentro de la suite, 37,0 / 36,2 Hz.
+- F7 solo actúa cuando hay excepciones y no añade coste en el camino normal: en reposo el detector rinde lo mismo
+  que antes de F7 (37,8 / 38,5 Hz en `bench.json` de las 22:07).
+
+### 4.5 Modo cámaras con ficheros (escenario del ciclo 1)
+
+Orden:
+`run_live.py --camaras <IPHONE.mp4> <SAMSUNG.mp4> --calib <2 json> --voz none --sin-reprise --max-s 12 --esperar-3d`.
+
+- Grabación: 361 / 361 frames, 0 descartados, remuestreo automático. Imagen→estado p95 189 ms.
+- **3D con PROBLEMAS (código 1)**:
+  - la reconstrucción se guarda, pero vacía (cobertura 0 %: en los primeros 12 s el caballo apenas se ve, con
+    detecciones en el 1–19 % de los frames);
+  - `analyze` revienta con `ValueError: array must not contain infs or NaNs` (`kinematics.horse_frame` → `savgol`);
+  - no hay informe.
+  - Ver F11.
+- **Observación:**
+  - con ficheros usados como cámaras, la marca `t` es la de lectura, no la del contenido, y el remuestreo por `t`
+    desalinea las cámaras unos 4 frames (el frame 200 del `_cfr` sale del frame 198 de un vídeo y del 202 del otro);
+  - con los mp4 sin remuestrear, la cobertura 3D es del 4 %, frente al 0 % con los remuestreados;
+  - es un artefacto de la prueba con ficheros, no de cámaras reales, pero recuerda que el remuestreo solo es tan
+    bueno como el `t` de captura (R1);
+  - además, `needs_resample` salta con una deriva de 18 ms en 12 s (umbral de medio frame, entre el primer frame y
+    el último), así que en la práctica `auto` remuestreará casi siempre.
 
 ## 5. Fallos, de más a menos grave
 
-**F1 (grave). Avisos de aire sin datos y con un aire que ya no se mide.** Dueño: `roca-avisos`.
-- `roca/live/coach.py:188`: `_gait_rules` juzga con `self.gait`, el aire con antirrebote. Ese valor no se borra
-  cuando `m["gait"]` pasa a `None`.
-- `coach.py:339`: las reglas de aire se saltan el silencio de transición (`not gait_rule`). Ese silencio era lo
-  único que callaba el caso `m["gait"] is None and self.gait is not None` (`coach.py:285`).
-- `roca/live/metrics.py:453`: `RepriseTracker.update` recibe `horse_xy` de cualquier fuente (una sola cámara,
-  predicción), con saltos de metros, y «encuentra» ejercicios de la reprise en un entrenamiento libre.
-- Reproducir: `run_live.py sesiones/pista_2026-11-12/session.json --replay --desde 60 --durante 150 --voz none
-  --sin-3d --salida <tmp>` → `cues.json`: `vuelve_trote` a 80,97 s y 95,97 s con `velocidad_ms` y
-  `frecuencia_hz` None. Los avisos de 172,5 s contradicen el vídeo.
+**F10 (media). Los tests de avisos no protegen F1, F4 ni F8.** Dueños: `roca-avisos` (`test_coach_real.py`) y el
+orquestador (los dos tests que añadió a `test_coach.py`).
+- `tests/live/test_coach_real.py:67-72` comprueba que no haya None en la evidencia, pero `roca/live/coach.py:398`
+  los borra antes. Ese test no puede fallar.
+- `tests/live/test_coach.py:121-134` (`test_no_avisa_de_aire_con_datos_caducados`) empieza en
+  `find_stable_segment(... "canter")` con un `Coach` nuevo: el tracker nunca sabe el ejercicio y las reglas de aire
+  no pueden dispararse, con o sin el arreglo.
+- Cómo reproducirlo: `c2/mutar.py F1_sin_evid tests/live/test_coach.py tests/live/test_coach_real.py` (y también
+  `F4` y `F8`) en una copia del repositorio. Da 12/12 en verde, con `vuelve_trote` ×2 (y 7 avisos con F1 + F4) en
+  la clase libre.
 - Arreglo sugerido:
-  - que una regla de aire solo sea candidata si `m["gait"]` (la ventana actual) no es None y coincide con
-    `self.gait`;
-  - que `self.gait` se olvide tras ~1 s sin aire medido;
-  - alimentar `RepriseTracker` solo con la cruz triangulada (o `SRC_SINGLE` con `X_std` pequeño) y descartar
-    saltos imposibles (> 8 m/s);
-  - una opción `reprise=False` (y `--sin-reprise` en `run_live.py`, dueño `roca-integrador`) para las clases
-    libres, que serán lo habitual en la pista;
-  - añadir un test: estados con cobertura 0 % tras un tramo de galope dentro de un ejercicio → 0 avisos.
+  - en `test_coach_real`: que ningún estado tenga `movement` distinto de None (la sesión del 12-11 no es la
+    reprise); que no haya ningún aviso de aire; un máximo de avisos (≤ 2 en 150 s); que los avisos de aire lleven
+    `velocidad_ms` y `frecuencia_hz`; que el talón tenga dato menos del 5 % del tiempo;
+  - en el test del orquestador: recorrer el demo desde el frame 0 (para que el tracker se enganche) y cortar los
+    datos a mitad de la ruptura del ej. 8, o inyectar `m["gait"] = None` con `self.gait = "canter"` y un
+    `movement` conocido;
+  - un test de F8: dos candidatos seguidos, el segundo a < `speech_s` del primero, que no salga hasta que acabe la
+    frase.
 
-**F2 (grave para la prueba). El 3D de después falla si la sesión no es la reprise.** Dueño: `roca-integrador`.
-- `scripts/run_live.py:284-297` (`launch_3d`) lanza `run_video.py` sin `--solo-3d` y sin plan B. `run_session`
-  revienta en `analyze → segment` (`roca/session.py:262`) y no queda ni la reconstrucción. El error solo aparece
-  en `run_video.log`.
-- Reproducir: §4.3.
-- Arreglo sugerido: que `launch_3d` reintente con `--solo-3d` si el primer intento termina con error, o que
-  `run_live.py` tenga `--solo-3d`, y que el resumen final diga si el 3D terminó bien. El fallo de raíz está en
-  `roca/session.py`/`segmentation.py` (código previo, del usuario): la reconstrucción debería guardarse antes de
-  analizar.
+**F11 (media). El informe de después revienta con una reconstrucción vacía o casi vacía.** Dueño:
+`roca-integrador`.
+- `roca/session.py:276-289` solo degrada ante un `RuntimeError` que empiece por «Ejercicio». Con la cobertura al
+  0 %, `analyze` lanza `ValueError` en `roca/metrics/kinematics.py:32` (`savgol_filter` con NaN).
+  `scripts/run_live.py:399-415` lo anota como «3D con PROBLEMAS», pero no hay informe.
+- Cómo reproducirlo: §4.5 (`--max-s 12` desde el principio de la sesión del 12-11).
+- Arreglo sugerido: si la cobertura del caballo es menor que un mínimo (p. ej. < 10 % de frames con la cruz), o si
+  `analyze_free` también falla, escribir un informe mínimo («sin datos 3D suficientes») con la línea de tiempo y los
+  avisos. Y que `check_3d` diga el motivo (la última línea de `run_video.log`). En la clase real, de varios minutos,
+  es poco probable; en una prueba corta o con las cámaras mal orientadas, no.
+- Cosmético, del mismo dueño: `web/app.js:465` cuenta el ejercicio de la sesión libre entre los de «por debajo
+  de 6».
 
-**F3 (alta). Con una sola cámara y cámaras bajas se pierde la velocidad y el aire, y el aviso de seguridad
-`caballo_rapido` queda ciego.** Dueño: `roca-fusion` (y `roca-integrador` para la ESPEC).
-- `roca/live/fusion.py:145` rechaza el corte de la cruz con su plano (z = 1,6 m) si `ratio > MAX_PLANE_RATIO`.
-  Con las cámaras a 1,3 m (LEEME de la sesión), el plano de la cruz casi pasa por la cámara y se rechaza a
-  partir de ~9 m.
-- La velocidad y el rumbo solo salen de la cruz (`fusion.py:242-243`). En la pista: 5–9 % de cobertura (los
-  4 cascos) con el caballo a 5 m de un solo iPhone, velocidad None, y el Coach pasa a `halt`.
-- Cumple la letra de la ESPEC (§4.3) y el test sintético (cámaras más altas), pero no el montaje real.
-- Arreglo sugerido: si falta la cruz, alimentar la trayectoria con el centro de los cascos (que sí se cortan con
-  el suelo) con una sigma mayor. Y en la ESPEC/VISITA_CAMPO, pedir cámaras a ≥ 2,5–3 m de altura.
+**F12 (baja-media). `tronco_atras` en el límite y no verificable.** Dueño: `roca-avisos`.
+- `coach.py:339-346` emite en cuanto `t - t_on ≥ persist_s`, aunque el dato vaya a dejar de ser fiable en el paso
+  siguiente. Dentro de la persistencia, la regla tolera huecos (en `dato_no_fiable` se cierra, pero el promedio de
+  0,6 s de `LiveMetrics` se forma con pocos estados triangulados: tronco con 50–68 % de puntos triangulados).
+- En real, el único aviso del tramo 60–210 s sale o no según la ejecución, y en el vídeo no se ve con claridad.
+- Arreglo sugerido:
+  - exigir en la persistencia una fracción mínima de estados con la métrica fiable (p. ej. ≥ 70 % del último
+    `persist_s`);
+  - con el caballo en curva (|giro| > 30°/s), no avisar del tronco atrás/adelante, porque el rumbo instantáneo
+    sesga el ángulo;
+  - calibrar el umbral con jinetes reales.
 
-**F4 (media). `heel_down_deg` no es fiable en real y genera «Talón abajo».** Dueño: `roca-avisos`.
-- `roca/live/metrics.py:45` y `point_ok` (`:75`) aceptan puntos con `X_std` ≤ 8 cm. Para un segmento
-  talón-punta de ~25 cm, eso es un error angular de hasta ~18°. En real `heel_down_deg` va de −13° a −35° todo el
-  rato, y salen 3 «Talón abajo» en 170 s, ninguno verificable en la imagen.
-- Lo mismo vale para `hand_jitter_cm` (10–32 cm en real).
-- Arreglo sugerido: un umbral de fiabilidad por métrica, proporcional a la longitud del segmento (p. ej.
-  `X_std` ≤ 2–3 cm en talón y punta). Además, exigir que al menos dos cámaras vean el pie (`n_views` ≥ 2) y
-  descartar valores fuera de lo físico (heel < −20°).
-
-**F5 (media). Grabación con fps nominales: deriva entre cámaras en el 3D de después.** Dueños: `roca-captura`
-(`Recorder`) y `roca-integrador` (`write_session`).
-- `roca/live/sources.py:96` crea el mp4 con `self.fps` pedido. `scripts/run_live.py:260` calcula
-  `offset_frames` solo con el `t` del primer frame. Si una cámara da 25 fps reales en vez de 30, o descarta
-  frames (`descartado=1`), el frame k del mp4 deja de estar en k/30 s y el desfase crece sin límite (10 s por
-  minuto a 25 fps).
-- `CameraSource` avisa de la desviación > 10 %, pero nada la corrige. No reproducible sin cámara física;
-  confirmado leyendo el código. **Problema 3 del integrador: confirmado.**
-- Arreglo sugerido: re-muestrear por marca de tiempo al cerrar (como se hizo a mano con la sesión del 12-11,
-  ver su LEEME), o escribir el mp4 con los fps medidos y un `session.json` que use los csv.
-
-**F6 (baja). `run_live.py:320` asigna `src._recorder`.** Funciona: grabación correcta en §4.3. Es el cambio de
-contrato pendiente. **Problema 2: confirmado, sin efecto práctico.** Dueño: `roca-captura` (`set_recorder()`).
-
-**F7 (baja). Carrera en el repliegue a CPU de YOLOX.** `roca/live/detect.py:277-283` intercambia
-`m.session` del modelo **compartido** entre cámaras sin cerrojo. Si dos hilos entran a la vez, el segundo puede
-guardar la sesión de CPU como si fuera la de CoreML y dejar YOLOX en CPU para siempre (~3× más lento, 24 → 75 ms).
-No observado. Arreglo: un cerrojo, o una sesión de CPU por llamada sin tocar `m.session`. Dueño: `roca-detector`.
-
-**F8 (baja). Margen de la voz.** `GAIT_GAP_S` = 1,5 s (`coach.py`) es menor que las frases largas (2,16–2,34 s
-de audio + 0,42 s de arranque de `say`). Un aviso de aire justo detrás de «Hombros sobre la cadera» o de «Atención:
-jinete fuera del caballo» espera ~1,1 s en la cola, y imagen→sonido queda en ~1,6 s (> 1,5 s). No ocurre en el
-demo. Arreglo: acortar las frases de más de 1,5 s o que el Coach conozca la duración de la anterior. Dueños:
-`roca-avisos` y `roca-voz`.
-
-**F9 (baja). Menores.**
-- `roca/live/voice.py:196` y `:302` usan `print` (aceptable, son mensajes para el usuario).
-- `coach.py:255`: `_canter_speeds` crece sin límite (floats, irrelevante en una clase).
-- `engine.py:70`: `pending` (máx. 64) descarta en silencio.
-- `WebSpeaker.say` lee `_busy` sin cerrojo.
-- `roca/smoothing.py` lo editó `roca-fusion` fuera de su fila (§3).
-- No se han encontrado: colas sin límite de memoria (anillos, cola del Recorder de 2 s, cola de 1 de la voz:
-  todas acotadas), retraso acumulado (anillos cortos y `next_tick` que no recupera), rutas absolutas, Ultralytics
-  ni dependencias nuevas. Tampoco hay nada que mire el futuro: métricas, Coach y Kalman solo usan el pasado; la
-  `peek` de la fusión predice al instante actual.
+**F13 (baja). Menores.**
+- `scripts/run_video.py:39-40` duplica `save_reconstruction`.
+- `Recorder.stats` (`sources.py`): el umbral de deriva (medio frame, primer frame contra el último) hace que
+  `--remuestrear auto` remuestree casi siempre (3 s por cámara y por minuto de vídeo, aproximadamente).
+- Del ciclo 1 siguen:
+  - `print` en `voice.py:196` y `:302` (aceptable);
+  - `_canter_speeds` sin límite (irrelevante);
+  - `pending` (máx. 64) descarta en silencio;
+  - `WebSpeaker._busy` se lee sin cerrojo.
+- Sin hallazgos en:
+  - colas sin límite (todas acotadas);
+  - retraso acumulado (`next_tick` no recupera);
+  - rutas absolutas (ninguna en `roca/live`, `run_live.py` ni `tests/live`, salvo `"/nonexistent"` como `work_dir`
+    falso en un test);
+  - Ultralytics o AGPL;
+  - dependencias nuevas (no hay);
+  - futuro en lo causal: la trayectoria nueva de `fusion.py` usa `track.peek(dt)` y solo el paso actual.
 
 ## 6. Riesgos para la prueba en la pista
 
 - **R1, cámaras.**
-  - `CameraSource` sigue sin probarse con cámaras físicas, Continuity Camera ni RTSP (solo con ficheros, §4.3).
-  - `t` se toma al volver `read()`. El retardo sensor→PC de un móvil por RTSP/WiFi (100–500 ms, distinto en cada
-    cámara) no entra en las latencias medidas y **desincroniza las cámaras entre sí**: la tolerancia de la fusión
-    es de 17 ms, así que casi todo saldría como «cámara vieja» o mal triangulado.
-  - No hay sincronización por flash o palmada en vivo. Hace falta medir el desfase real de cada cámara antes de
-    la prueba.
-  - Altura de las cámaras: ver F3.
-- **R2, luz.** Pista cubierta con lona clara y contraluces fuertes (fondo abierto): el jinete lejano sale oscuro.
-  En real la cobertura triangulada media fue del 18–23 %.
+  - `CameraSource` sigue sin probarse con cámaras físicas, Continuity Camera o RTSP; solo con ficheros.
+  - La marca `t` se toma al volver de `read()`. El retardo sensor→PC (100–500 ms por WiFi, distinto en cada
+    cámara) no entra en las latencias y desincroniza la triangulación (tolerancia de 17 ms) y también el remuestreo
+    de F5.
+  - Hace falta un flash o una palmada al empezar (ya está en `VISITA_CAMPO.md`) y medir el desfase real antes de
+    fiarse del 3D en vivo.
+  - **Altura y reparto** (ESPEC §4.7): con el montaje del 12-11 el aire se estima el 18 % del tiempo, el talón el
+    0,1–0,6 % y la mano el 0 %. El sistema calla en vez de equivocarse, pero con ese montaje apenas avisará. Con
+    cámaras a 1,3 m, `horse_xy` sale hasta 3 m fuera de la pista.
+- **R2, luz.**
+  - Lona clara y contraluces: el jinete lejano sale oscuro.
+  - La triangulación media en real es del 19–24 %.
 - **R3, red.**
-  - `WebSpeaker` sin probar en un móvil real (no se ha comprobado `speechSynthesis` en iOS/Android con la pantalla
-    apagada).
+  - `WebSpeaker` sigue sin probarse en un móvil (iOS y Android con la pantalla apagada).
   - Hace falta la misma WiFi o el hotspot del PC.
-  - Sin red externa en ejecución: cumple (solo la descarga inicial de rtmlib en `~/.cache/rtmlib`).
-- **R4, audio.** `say` con Paulina: 0,41–0,48 s de arranque. Con un auricular Bluetooth hay que sumar
-  ~0,1–0,3 s. Imagen→sonido real sin medir.
+  - Sin red externa en ejecución: se cumple.
+- **R4, audio.**
+  - `say` con Paulina arranca en 0,42–0,48 s.
+  - El audio dura 0,87 s («Talón abajo») y 2,34 s («Atención: jinete fuera del caballo»).
+  - Con un auricular Bluetooth hay que sumar 0,1–0,3 s.
+  - Imagen→sonido real, sin medir.
 - **R5, licencias.**
-  - El caballo por defecto es SuperAnimal (`--caballo guided`, `horse="guided"`), marcado `solo_prototipo` en el
-    docstring y en un mensaje de `run_live.py:107`, pero **activo por defecto**. Vale para la prueba; no para el
-    producto. Hace falta el modelo propio (`onnx:`), cuya decodificación solo se ha probado con una sesión falsa.
-  - Los pesos de RTMW (`cocktail14`) y YOLOX (`humanart`) de rtmlib son Apache-2.0, pero conviene revisar las
-    licencias de los datasets de entrenamiento de Cocktail14 antes de venderlo.
-  - `requirements-video.txt` no anota la licencia de rtmlib, onnxruntime ni opencv (ya estaban antes de la
-    fábrica; no se añadió ninguna dependencia nueva).
+  - El caballo por defecto, en vivo y en el 3D de después (`write_session` → `rider_guided`), es SuperAnimal: marcado
+    `solo_prototipo` en el docstring y en un mensaje, pero activo por defecto. Vale para la prueba, no para el
+    producto.
+  - RTMW/YOLOX de rtmlib son Apache-2.0; conviene revisar los datasets de Cocktail14.
+  - `requirements-video.txt` sigue sin la licencia de rtmlib, onnxruntime y opencv (anteriores a la fábrica; no se ha
+    añadido ninguna dependencia).
 
 ## 7. Estado por módulo
 
 | Módulo | Estado | Motivo |
 |---|---|---|
-| captura | verificado | tests en verde; modo cámaras con ficheros, correcto; F5 (deriva) y F6 pendientes, no bloquean la prueba |
-| detector | verificado | §3 cumplido con margen; F7 menor |
-| fusión | verificado | §3 cumplido; F3 es una mejora necesaria para el montaje real, compartida con la ESPEC |
-| avisos | **falla** | F1 (avisos con métricas None, incumple §4.4) y F4 |
-| voz | verificado | tests en verde; sin móvil real (R3) |
-| integración | **falla** | F2 (el 3D de después falla fuera de la reprise); `--sin-reprise` para F1 |
+| captura | verificado | F5 y F6 resueltos; tests nuevos sólidos. Falta probar con cámaras físicas (R1) |
+| detector | verificado | §3 con margen; F7 resuelto; la caída de 38 a 31 Hz era la carga |
+| fusión | verificado | F3 resuelto en real y en sintético; los 5 tests nuevos fallan con el código anterior |
+| avisos | **falla** | El comportamiento está bien (F1, F4 y F8 resueltos, 0 avisos sin datos en real), pero los tests no lo protegen (F10). F12 por calibrar. No bloquea la prueba en la pista |
+| voz | verificado | sin cambios; sin probar en un móvil (R3) |
+| integración | **falla** | F2 resuelto en parte: el npz se guarda siempre, pero el informe revienta con una reconstrucción vacía (F11). No bloquea la prueba en la pista |

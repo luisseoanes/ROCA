@@ -16,6 +16,7 @@ from roca.live.contracts import Detection2D, Frame, LiveDetector
 from tests.live.conftest import REAL_WINDOW, ROOT, SESSION_1211
 
 pytest.importorskip("rtmlib")
+pytest.importorskip("torch")   # detect.py elige dispositivo con torch (entorno .venv-dlc)
 cv2 = pytest.importorskip("cv2")
 det = pytest.importorskip("roca.live.detect", reason="roca/live/detect.py aún no existe (roca-detector)")
 

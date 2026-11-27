@@ -31,8 +31,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ..session import load_session, resolve_offsets
-from ..video import _cv2, probe
+from ..offline.session import load_session, resolve_offsets
+from ..core.video import _cv2, probe
 from .contracts import Frame
 
 JOIN_TIMEOUT_S = 2.0       # espera máxima por hilo al parar

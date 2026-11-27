@@ -1,5 +1,2 @@
-numpy>=1.26
-scipy>=1.11
-pytest>=8          # tests
-# Vídeo real: requirements-video.txt (OpenCV + RTMPose) y requirements-dlc.txt (DeepLabCut, Python 3.10-3.12)
-opencv-contrib-python>=4.9 # tests del pipeline de vídeo (se saltan si falta)
+# Remite a pyproject.toml (fuente única de dependencias).
+-e .[dev]

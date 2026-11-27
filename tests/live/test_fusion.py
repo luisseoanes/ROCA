@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from roca.live.contracts import N_ALL, SRC_NONE, SRC_SINGLE, SRC_TRIANGULATED, LiveState
-from roca.skeleton import hidx
+from roca.core.skeleton import hidx
 from tests.live.conftest import SESSION_1211, detections_at
 
 fusion_mod = pytest.importorskip("roca.live.fusion", reason="roca/live/fusion.py aún no existe (roca-fusion)")

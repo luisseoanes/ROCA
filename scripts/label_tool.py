@@ -33,8 +33,8 @@ except Exception:
 
 import numpy as np  # noqa: E402
 
-from roca.labeling import Project, save_rig, write_json_atomic  # noqa: E402
-from roca.skeleton import HORSE_EDGES, HORSE_KP, RIDER_EDGES, RIDER_KP, edges_idx  # noqa: E402
+from roca.data.labeling import Project, save_rig, write_json_atomic  # noqa: E402
+from roca.core.skeleton import HORSE_EDGES, HORSE_KP, RIDER_EDGES, RIDER_KP, edges_idx  # noqa: E402
 
 ALL_KP = HORSE_KP + RIDER_KP
 WEB = ROOT / "web" / "label"
@@ -45,8 +45,8 @@ WEB = ROOT / "web" / "label"
 def cmd_prepare(a):
     import cv2
 
-    from roca.dlc_io import read_frames
-    from roca.session import load_session, reconstruct
+    from roca.data.dlc_io import read_frames
+    from roca.offline.session import load_session, reconstruct
 
     cfg = load_session(a.session)
     if a.selection:
@@ -183,7 +183,7 @@ def cmd_serve(a):
 def cmd_export(a):
     import shutil
 
-    from roca.dlc_io import write_coco_keypoints, write_collected_data
+    from roca.data.dlc_io import write_coco_keypoints, write_collected_data
 
     P = Project(a.folder)
     pts = P.exported_points(a.include_unreviewed)

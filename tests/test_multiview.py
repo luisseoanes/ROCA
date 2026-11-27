@@ -16,13 +16,13 @@ from roca.detectors.base import apply_mapping  # noqa: E402
 from roca.detectors.rider import WHOLEBODY133, WHOLEBODY_TO_ROCA  # noqa: E402
 from roca.metrics.posture import rider_leg_and_hands  # noqa: E402
 from roca.metrics.kinematics import horse_frame  # noqa: E402
-from roca.multiview import (accepted_points, epipolar_curve, frame_scores, pick_label_frames,  # noqa: E402
+from roca.data.multiview import (accepted_points, epipolar_curve, frame_scores, pick_label_frames,  # noqa: E402
                             pose_features, project_distorted, pseudo_labels, select_frames, triangulate_clicks)
-from roca.pipeline import triangulate_session  # noqa: E402
-from roca.protocol import IDEAL_PROFILE  # noqa: E402
-from roca.skeleton import HORSE_KP, RIDER_KP, hidx  # noqa: E402
-from roca.smoothing import kalman_smooth, q_for_names  # noqa: E402
-from roca.synth import make_rig, simulate_ride  # noqa: E402
+from roca.offline.pipeline import triangulate_session  # noqa: E402
+from roca.offline.protocol import IDEAL_PROFILE  # noqa: E402
+from roca.core.skeleton import HORSE_KP, RIDER_KP, hidx  # noqa: E402
+from roca.core.smoothing import kalman_smooth, q_for_names  # noqa: E402
+from roca.data.synth import make_rig, simulate_ride  # noqa: E402
 
 FPS = 50.0
 
@@ -154,7 +154,7 @@ def test_frame_selection_prefers_hard_and_spreads(recon):
 
 def test_labeling_project_roundtrip(tmp_path):
     pytest.importorskip("cv2")
-    from roca.labeling import Project, save_rig, write_json_atomic
+    from roca.data.labeling import Project, save_rig, write_json_atomic
 
     rig = make_rig(6)
     for c in rig:
@@ -236,13 +236,13 @@ def test_compare_judges(tmp_path, capsys):
 
 @pytest.fixture(scope="module")
 def ride():
-    from roca.protocol import DEMO_PROFILE
+    from roca.offline.protocol import DEMO_PROFILE
     return simulate_ride(DEMO_PROFILE, fps=FPS, seed=7)
 
 
 def _score(H, R):
-    from roca.analysis import analyze
-    from roca.scoring import score
+    from roca.offline.analysis import analyze
+    from roca.offline.scoring import score
     an = analyze(H, R, FPS)
     return an, score(an)
 

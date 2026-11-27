@@ -9,10 +9,10 @@ import json
 import numpy as np
 
 from roca import session as S
-from roca.camera import Camera
-from roca.protocol import DEMO_PROFILE
-from roca.report import build_report, write_web_data
-from roca.synth import simulate_ride
+from roca.core.camera import Camera
+from roca.offline.protocol import DEMO_PROFILE
+from roca.offline.report import build_report, write_web_data
+from roca.data.synth import simulate_ride
 
 
 def _fake_reconstruct(X, fps):

@@ -1,6 +1,6 @@
-"""Genera el documento PDF de propuesta técnica (docs/ROCA_Propuesta_Tecnica.pdf).
+"""Genera el documento PDF de propuesta técnica (docs/producto/ROCA_Propuesta_Tecnica.pdf).
 
-Usa los datos reales del último PoC (web/data/report.json) y las capturas de docs/img/
+Usa los datos reales del último PoC (web/data/report.json) y las capturas de docs/producto/img/
 (generadas con scripts/capturas_web.py). Se maqueta en HTML y se imprime con Chrome.
 
 Uso: python scripts/build_doc.py
@@ -16,9 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from roca.protocol import MOVEMENTS  # noqa: E402
+from roca.offline.protocol import MOVEMENTS  # noqa: E402
 
-DOCS = ROOT / "docs"
+DOCS = ROOT / "docs" / "producto"
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 R = json.loads((ROOT / "web" / "data" / "report.json").read_text(encoding="utf-8"))
 S, V = R["score"], R["validation"]
@@ -534,14 +534,14 @@ body = f"""
   <h2>Anexo B. Código y cómo ejecutarlo</h2>
   <p>El proyecto está en Python (numpy, scipy) para el pipeline y en HTML/JavaScript (Three.js) para la web.</p>
   <table><tr><th style="width:32%">Módulo</th><th>Función</th></tr>
-    <tr><td><code>roca/camera.py</code></td><td>Modelo de cámara y calibración extrínseca con las letras</td></tr>
-    <tr><td><code>roca/triangulation.py</code></td><td>Triangulación RANSAC multivista y filtrado temporal</td></tr>
-    <tr><td><code>roca/protocol.py</code></td><td>Hoja de ejercicios: textos, directrices, coeficientes, controles y ruta</td></tr>
-    <tr><td><code>roca/segmentation.py</code></td><td>División de la trayectoria en ejercicios</td></tr>
+    <tr><td><code>roca/core/camera.py</code></td><td>Modelo de cámara y calibración extrínseca con las letras</td></tr>
+    <tr><td><code>roca/core/triangulation.py</code></td><td>Triangulación RANSAC multivista y filtrado temporal</td></tr>
+    <tr><td><code>roca/offline/protocol.py</code></td><td>Hoja de ejercicios: textos, directrices, coeficientes, controles y ruta</td></tr>
+    <tr><td><code>roca/offline/segmentation.py</code></td><td>División de la trayectoria en ejercicios</td></tr>
     <tr><td><code>roca/metrics/</code></td><td>Pisadas, aires, transiciones, figuras, nuca, jinete y eventos</td></tr>
-    <tr><td><code>roca/scoring.py</code>, <code>advice.py</code></td><td>Reglas de puntuación y oportunidades de mejora</td></tr>
-    <tr><td><code>roca/synth.py</code></td><td>Generador sintético (solo PoC): movimiento, cámaras y detecciones</td></tr>
-    <tr><td><code>roca/pipeline.py</code>, <code>report.py</code></td><td>Orquestación y exportación de datos para la web</td></tr>
+    <tr><td><code>roca/offline/scoring.py</code>, <code>advice.py</code></td><td>Reglas de puntuación y oportunidades de mejora</td></tr>
+    <tr><td><code>roca/data/synth.py</code></td><td>Generador sintético (solo PoC): movimiento, cámaras y detecciones</td></tr>
+    <tr><td><code>roca/offline/pipeline.py</code>, <code>report.py</code></td><td>Orquestación y exportación de datos para la web</td></tr>
     <tr><td><code>web/</code></td><td>Aplicación web (visor 3D e informe)</td></tr>
     <tr><td><code>tests/</code></td><td>Tests automáticos</td></tr>
   </table>

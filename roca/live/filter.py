@@ -1,6 +1,6 @@
 """Filtro de Kalman causal para el modo en vivo (ESPEC §4.3).
 
-Es la pasada hacia delante de `roca.smoothing.kalman_smooth`, convertida en un objeto con `step()`: mismo modelo
+Es la pasada hacia delante de `roca.core.smoothing.kalman_smooth`, convertida en un objeto con `step()`: mismo modelo
 físico (velocidad constante con aceleración aleatoria de densidad q por punto), misma puerta de innovación y
 mismo reinicio de las series perdidas. Los pasos de predicción y corrección son literalmente los mismos
 (`kf_predict`, `kf_update`), así que el filtro en vivo y el suavizador de después no pueden divergir.
@@ -22,13 +22,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..smoothing import kf_predict, kf_q, kf_update
+from ..core.smoothing import kf_predict, kf_q, kf_update
 
 
 class CausalKalman:
     """J puntos 3D filtrados a la vez (3·J series independientes), un paso cada vez.
 
-    q (J,): densidad espectral de la aceleración (m²/s³), normalmente `roca.smoothing.q_for_names`.
+    q (J,): densidad espectral de la aceleración (m²/s³), normalmente `roca.core.smoothing.q_for_names`.
     gate: desviaciones de la innovación a partir de las que la observación es un atípico.
     """
 

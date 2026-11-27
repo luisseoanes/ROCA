@@ -12,14 +12,14 @@ import time
 
 import numpy as np
 
-from . import synth
+from ..data import synth
 from .advice import opportunities
 from .analysis import analyze
-from .camera import Camera
+from ..core.camera import Camera
 from .scoring import score
-from .skeleton import HORSE_KP, RIDER_KP
-from .smoothing import kalman_smooth, observation_sigma, q_for_names
-from .triangulation import fill_and_smooth, triangulate
+from ..core.skeleton import HORSE_KP, RIDER_KP
+from ..core.smoothing import kalman_smooth, observation_sigma, q_for_names
+from ..core.triangulation import fill_and_smooth, triangulate
 
 N_H = len(HORSE_KP)
 

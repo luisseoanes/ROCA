@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.signal import savgol_filter
 
-from ..skeleton import hidx
+from ..core.skeleton import hidx
 
 
 def _nanfill(x: np.ndarray) -> np.ndarray:

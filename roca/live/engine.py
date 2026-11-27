@@ -42,7 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..report import _clean
+from ..offline.report import _clean
 from .contracts import N_ALL, SRC_SINGLE, SRC_TRIANGULATED, Detection2D, Frame, LiveState
 
 LOG_EVERY_S = 0.2          # registro: un estado cada 0,2 s del reloj de la sesión (5 Hz)

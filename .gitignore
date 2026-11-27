@@ -33,3 +33,6 @@ web/data/pferd_local.js
 /sesiones/*/*.log
 /sesiones/*/calib/*.png
 /sesiones/*/calib/*.jpg
+
+# Instalación editable
+*.egg-info/

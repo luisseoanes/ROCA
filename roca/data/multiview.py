@@ -21,8 +21,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from .camera import Camera
-from .triangulation import _dlt
+from ..core.camera import Camera
+from ..core.triangulation import _dlt
 
 
 # ----------------------------------------------------------------------------- proyección
@@ -256,7 +256,7 @@ def select_frames(score: np.ndarray, feats: np.ndarray, n: int, min_gap: int = 1
 # ----------------------------------------------------------------------------- etiquetado multivista
 
 def undistort(cam: Camera, D: np.ndarray | None, uv: np.ndarray) -> np.ndarray:
-    from .calibration import undistort_points
+    from ..core.calibration import undistort_points
     return undistort_points(np.asarray(uv, float), cam.K, D)
 
 

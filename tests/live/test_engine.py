@@ -93,6 +93,7 @@ def test_cli_replay_12_11(tmp_path):
     if not SESSION_1211.exists():
         pytest.skip("no está la sesión del 12-11")
     pytest.importorskip("rtmlib")
+    pytest.importorskip("torch")
     cmd = [sys.executable, str(ROOT / "scripts" / "run_live.py"), str(SESSION_1211), "--replay", "--desde", "273",
            "--durante", "6", "--voz", "none", "--sin-3d", "--salida", str(tmp_path)]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
@@ -104,6 +105,6 @@ def test_cli_replay_12_11(tmp_path):
 
 def test_informe_muestra_avisos():
     """El informe web debe leer los avisos (cues.json) y pintarlos en la línea de tiempo."""
-    src = (ROOT / "roca" / "report.py").read_text(encoding="utf-8")
+    src = (ROOT / "roca" / "offline" / "report.py").read_text(encoding="utf-8")
     js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     assert "cues" in src and "cues" in js

@@ -8,7 +8,8 @@ description: Orquesta la fábrica de agentes que construye el modo en vivo de RO
 Argumentos opcionales: `estado` (solo informa), `ola 1|2|3` (fuerza una ola), `<módulo>` (`captura`, `detector`,
 `fusion`, `avisos`, `voz` o `integracion`: relanza solo ese agente). Sin argumentos se avanza todo lo posible.
 
-Referencias: `docs/fabrica/ESPEC_TIEMPO_REAL.md` (qué), `docs/fabrica/TAREAS.md` (quién y estado),
+Referencias: `docs/fabrica/ESPEC_TIEMPO_REAL.md` y `docs/fabrica/ESPEC_AMATEUR.md` (qué; la segunda manda en reglas
+y avisos), `docs/fabrica/TAREAS.md` (quién y estado),
 `roca/live/contracts.py` (interfaces) y `.claude/agents/roca-*.md` (cada agente).
 
 ## Paso 0. Estado real
@@ -58,6 +59,13 @@ En español, breve:
 - cómo probarlo:
   `.venv-dlc/bin/python scripts/run_live.py sesiones/pista_2026-11-12/session.json --replay --desde 273 --durante 60 --voz mac+web`;
 - qué falta para la pista (cámaras en B y E, red, auricular) y qué queda como `solo_prototipo` por licencias.
+
+## Ola 4: reglas y avisos para amateurs adultos (ESPEC_AMATEUR §5)
+1. En paralelo: `roca-reglas` (§2 completo) y `roca-avisos` (§3, la parte que no depende de las hojas nuevas).
+2. `roca-avisos` otra vez, cuando `roca-reglas` esté listo: avisos que dependen de las hojas.
+3. `roca-integrador`: `categoria`, `modo`, `nivel` y `foco` de punta a punta, y plan de entrenamiento en el informe.
+4. `roca-verificador`: todo frente a ESPEC_AMATEUR y frente a los PDFs (`docs/documentacionDOMA/txt/`).
+Los fallos se reparten igual que en las olas 1–3.
 
 ## Reglas del orquestador
 - Tú no escribes el código de los módulos: lo hacen los agentes. Tú lanzas, compruebas con tests y repartes.

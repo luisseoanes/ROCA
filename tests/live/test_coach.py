@@ -119,18 +119,20 @@ def test_no_avisa_sin_datos(demo_world):
 
 
 def test_no_avisa_de_aire_con_datos_caducados(demo_world):
-    """Verificación F1: tras perder al caballo (cobertura 0 %), ningún aviso de aire ni de figura con el aire viejo."""
+    """Verificación F1 (corregido en el ciclo 2: la versión anterior empezaba con un Coach nuevo a mitad de la reprise
+    y pasaba también con el código antiguo). Se recorre el demo desde el principio, para que el Coach sepa en qué
+    ejercicio va, y se cortan los datos A MITAD de la ruptura del galope del ejercicio 8 (155,2–158,1 s). Sin datos
+    no puede salir ningún aviso de aire ni de figura con el aire o el ejercicio que tenía antes del corte."""
     w = demo_world
     from roca.live.contracts import empty_state
-    f0, f1 = find_stable_segment(w, "canter", 8.0)
     coach = coach_mod.Coach(w["fps"])
     rng = np.random.default_rng(0)
-    for f in range(f0, f0 + int(6 * w["fps"])):
+    f_cut = int(156.0 * w["fps"])
+    for f in range(0, f_cut):
         coach.update(gt_state(w, f, 0.02, rng))
-    t_lost = (f0 + int(6 * w["fps"])) / w["fps"]
     late = []
     for k in range(int(30 * w["fps"])):
-        late += coach.update(empty_state(t=t_lost + k / w["fps"]))
+        late += coach.update(empty_state(t=(f_cut + k) / w["fps"]))
     assert late == [], f"avisó sin datos: {[(round(c.t, 1), c.key) for c in late]}"
 
 

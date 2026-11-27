@@ -17,9 +17,9 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import uniform_filter1d
 
-from . import arena
+from ..core import arena
 from .protocol import MOVEMENTS, TP
-from .skeleton import HORSE_EDGES, HORSE_KP, RIDER_EDGES, RIDER_KP, edges_idx
+from ..core.skeleton import HORSE_EDGES, HORSE_KP, RIDER_EDGES, RIDER_KP, edges_idx
 
 GAIT_CODE = {"halt": 0, "walk": 1, "trot": 2, "canter_L": 3, "canter_R": 4, "unknown": 5}
 

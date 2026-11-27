@@ -19,9 +19,9 @@ sys.path.insert(0, str(ROOT))
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-from roca.calibration import load_camera  # noqa: E402
-from roca.skeleton import HORSE_EDGES, HORSE_KP  # noqa: E402
-from roca.video import iter_frames  # noqa: E402
+from roca.core.calibration import load_camera  # noqa: E402
+from roca.core.skeleton import HORSE_EDGES, HORSE_KP  # noqa: E402
+from roca.core.video import iter_frames  # noqa: E402
 
 REC = (0, 140, 255)   # BGR naranja
 REF = (90, 200, 60)   # BGR verde

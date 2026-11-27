@@ -7,14 +7,14 @@ from __future__ import annotations
 
 import numpy as np
 
-from .metrics import events as EV
-from .metrics import gait as G
-from .metrics import geometry as GEO
-from .metrics import kinematics as KIN
-from .metrics import posture as POS
+from ..metrics import events as EV
+from ..metrics import gait as G
+from ..metrics import geometry as GEO
+from ..metrics import kinematics as KIN
+from ..metrics import posture as POS
 from .protocol import MOVEMENTS, TP
 from .segmentation import segment
-from .skeleton import RIDER_KP, hidx
+from ..core.skeleton import RIDER_KP, hidx
 
 
 def _r(x, n=2):

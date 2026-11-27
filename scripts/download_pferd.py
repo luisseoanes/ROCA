@@ -1,4 +1,4 @@
-"""Descarga PFERD desde Harvard Dataverse y lo deja con la estructura que espera ROCA (roca/pferd.py).
+"""Descarga PFERD desde Harvard Dataverse y lo deja con la estructura que espera ROCA (roca/data/pferd.py).
 
 Multiplataforma (Windows, macOS, Linux), sin dependencias. Reanuda descargas cortadas, comprueba el
 MD5 de cada archivo y extrae los .tar.gz de forma segura.

@@ -26,9 +26,9 @@ except Exception:
 
 import numpy as np  # noqa: E402
 
-from roca.multiview import frame_scores, pose_features, select_frames  # noqa: E402
-from roca.session import load_session, reconstruct  # noqa: E402
-from roca.skeleton import HORSE_KP, RIDER_KP, hidx  # noqa: E402
+from roca.data.multiview import frame_scores, pose_features, select_frames  # noqa: E402
+from roca.offline.session import load_session, reconstruct  # noqa: E402
+from roca.core.skeleton import HORSE_KP, RIDER_KP, hidx  # noqa: E402
 
 NH = len(HORSE_KP)
 JOINTS = {"horse": slice(0, NH), "rider": slice(NH, NH + len(RIDER_KP)), "all": slice(0, NH + len(RIDER_KP))}
@@ -36,7 +36,7 @@ JOINTS = {"horse": slice(0, NH), "rider": slice(NH, NH + len(RIDER_KP)), "all": 
 
 def detector_error(recon: dict, gt: list[np.ndarray]) -> np.ndarray:
     """Error 2D real medio del detector por frame (px, sin distorsión), contando un punto no detectado como 50 px."""
-    from roca.calibration import undistort_points
+    from roca.core.calibration import undistort_points
 
     errs = []
     for c, g in enumerate(gt):
@@ -95,7 +95,7 @@ def main():
            "scores": [round(float(s[i]), 3) for i in picks]}
 
     if a.eval:
-        from roca.pferd import session_gt_2d
+        from roca.data.pferd import session_gt_2d
         gt = session_gt_2d(cfg["_path"], recon["per_cam_frames"])
         if gt is None:
             print("  --eval: la sesión no es de PFERD")

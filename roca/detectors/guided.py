@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..skeleton import HORSE_KP, RIDER_KP
+from ..core.skeleton import HORSE_KP, RIDER_KP
 from .base import apply_mapping
 from .horse import SA_TO_ROCA
 from .rider import body_ok, box_from_keypoints, on_horse

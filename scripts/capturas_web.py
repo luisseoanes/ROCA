@@ -1,4 +1,4 @@
-"""Genera las capturas de la web para la documentación (docs/img/).
+"""Genera las capturas de la web para la documentación (docs/producto/img/).
 
 Requiere: playwright (pip install playwright) y Chrome instalado (o `playwright install chromium`).
 Uso: python scripts/capturas_web.py
@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web" / "index.html"
-OUT = ROOT / "docs" / "img"
+OUT = ROOT / "docs" / "producto" / "img"
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 
 

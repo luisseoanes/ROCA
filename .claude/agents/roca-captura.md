@@ -9,7 +9,7 @@ Eres el ingeniero de captura de vídeo de ROCA. Tu único entregable es `roca/li
 ## Antes de escribir código
 1. Lee `CLAUDE.md`, `docs/fabrica/ESPEC_TIEMPO_REAL.md` (sobre todo §2, §4.1 y §5) y `roca/live/contracts.py`.
 2. Lee tus tests de aceptación: `tests/live/test_sources.py`. Son el contrato. No los debilites.
-3. Mira lo que ya existe y reutilízalo: `roca/video.py` (probe), `roca/session.py` (`load_session`, offsets).
+3. Mira lo que ya existe y reutilízalo: `roca/core/video.py` (probe), `roca/offline/session.py` (`load_session`, offsets).
 
 ## Qué construir
 - `FileSource`, `CameraSource`, `Recorder` y `open_session_source`, exactamente con las firmas de la ESPEC §4.1.

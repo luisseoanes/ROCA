@@ -15,7 +15,7 @@ Entre los candidatos listos:
     usan una ventana de 3 s) y durante una transición de aire y los 2 s siguientes. Las rupturas de aire no se
     callan tras la transición: la transición es justamente el error del que avisan;
   * si una frase se repite, su cooldown se dobla (×2, ×4) mientras se repita en los últimos 2 min.
-Umbrales por defecto: los de `roca/scoring.py` donde existen (tronco 8°, pierna 12 cm, círculo, galope largo); ver
+Umbrales por defecto: los de `roca/offline/scoring.py` donde existen (tronco 8°, pierna 12 cm, círculo, galope largo); ver
 THRESHOLDS para los que se separan y por qué. `thresholds={"clave": (entrada, salida)}` los cambia; un número solo
 cambia la entrada con la misma histéresis; None desactiva la regla.
 
@@ -31,7 +31,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..protocol import MOVEMENTS, TP
+from ..offline.protocol import MOVEMENTS, TP
 from .catalog import CATALOG
 from .contracts import PRIORITY_GAIT, PRIORITY_SAFETY, Cue, LiveState
 from .metrics import HALT_SPEED, LiveMetrics

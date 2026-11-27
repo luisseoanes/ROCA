@@ -15,9 +15,9 @@ Entregables: `roca/live/metrics.py`, `roca/live/catalog.py` y `roca/live/coach.p
 3. Estudia cómo mide y puntúa ROCA hoy, y usa **las mismas definiciones y umbrales**:
    - `roca/metrics/posture.py`: inclinación del tronco, mano, talón, pierna y nuca (HNP);
    - `roca/metrics/gait.py` y `roca/metrics/geometry.py`: aire y círculos;
-   - `roca/analysis.py` y `roca/scoring.py`: umbrales y tolerancias;
-   - `roca/advice.py`: el lenguaje de las correcciones;
-   - `roca/protocol.py`: letras, `BOUNDARIES` y perfiles.
+   - `roca/offline/analysis.py` y `roca/offline/scoring.py`: umbrales y tolerancias;
+   - `roca/offline/advice.py`: el lenguaje de las correcciones;
+   - `roca/offline/protocol.py`: letras, `BOUNDARIES` y perfiles.
 
 ## Qué construir
 - `LiveMetrics` (solo pasado, ventana de 2 s), `CATALOG` (≥ 15 frases) y `Coach` con `log`. Firmas y reglas en la

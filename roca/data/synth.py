@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import arena
-from .camera import Camera, calibrate_extrinsics_planar, intrinsics, look_at
-from .protocol import Segment, build_route
-from .skeleton import HORSE_KP, RIDER_KP
+from ..core import arena
+from ..core.camera import Camera, calibrate_extrinsics_planar, intrinsics, look_at
+from ..offline.protocol import Segment, build_route
+from ..core.skeleton import HORSE_KP, RIDER_KP
 
 # Parámetros de aire: frecuencia de tranco (Hz) a velocidad de referencia v0,
 # fracción de apoyo, elevación del casco y desfase de inicio de apoyo por miembro.

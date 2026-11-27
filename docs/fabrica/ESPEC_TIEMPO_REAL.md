@@ -18,7 +18,7 @@ Este documento es la referencia de todos los agentes de la fábrica. Si algo no 
 | Detección | Ligera, 1 de cada k frames | Completa, todos los frames |
 | 3D | Triangulación frame a frame + Kalman **causal** | Triangulación + Butterworth/Kalman-RTS |
 | Salida | Avisos por voz + registro `cues.json` | `reconstruction.npz`, nota e informe web |
-| Código | `roca/live/` + `scripts/run_live.py` | `roca/session.py`, `scripts/run_video.py` |
+| Código | `roca/live/` + `scripts/run_live.py` | `roca/offline/session.py`, `scripts/run_video.py` |
 
 El carril en vivo **no modifica** el carril de después; solo lo lanza al terminar y le pasa los avisos dados
 para que aparezcan en la línea de tiempo del informe.
@@ -58,7 +58,7 @@ para que aparezcan en la línea de tiempo del informe.
 | Latencia imagen → LiveState (p95) | ≤ 400 ms | ≤ 200 ms |
 | Latencia imagen → inicio de la voz (p95) | ≤ 1,5 s | ≤ 0,8 s |
 | `Fusion.update` con 6 cámaras | ≤ 10 ms | ≤ 3 ms |
-| Error 3D causal en sintético (6 cámaras, 25 fps, `roca.synth`) | MPJPE ≤ 4,5 cm | ≤ 4,0 cm |
+| Error 3D causal en sintético (6 cámaras, 25 fps, `roca.data.synth`) | MPJPE ≤ 4,5 cm | ≤ 4,0 cm |
 | Cobertura 3D en sintético (puntos con dato / total) | ≥ 97 % | ≥ 99 % |
 | Posición del caballo con UNA sola cámara (sintético) | error medio ≤ 0,5 m | ≤ 0,25 m |
 | Avisos falsos con el recorrido ideal (`IDEAL_PROFILE`) | ≤ 1 por minuto | ≤ 0,3 por minuto |
@@ -131,7 +131,7 @@ def build_detectors(n_cams: int, fps: float, cfg: dict | None = None) -> list[Fa
 ### 4.3 `roca/live/filter.py` y `roca/live/fusion.py` — triangulación en vivo (agente `roca-fusion`)
 
 ```python
-class CausalKalman:   # mismo modelo físico que roca/smoothing.py, solo hacia delante, un paso cada vez
+class CausalKalman:   # mismo modelo físico que roca/core/smoothing.py, solo hacia delante, un paso cada vez
     def __init__(self, q: np.ndarray, gate: float = 5.0, max_gap_s: float = 0.6, init_var_v: float = 25.0): ...
     def step(self, y: np.ndarray, sigma: np.ndarray, dt: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """y (J,3) con NaN, sigma (J,) m -> X (J,3), std (J,), rejected (J,) bool"""
@@ -142,9 +142,9 @@ class Fusion:         # cumple FusionProto
 def load_session_rig(session_json: str) -> tuple[list[Camera], list, float]: ...   # rig, distorsiones, fps
 ```
 
-- Corregir la distorsión con `roca.calibration.undistort_points` y triangular con `roca.triangulation.triangulate`
+- Corregir la distorsión con `roca.core.calibration.undistort_points` y triangular con `roca.core.triangulation.triangulate`
   (RANSAC + triangulación óptima de dos vistas). **No reescribir la triangulación.**
-- Sigma de cada observación con la misma idea que `roca.smoothing.observation_sigma` y Q con `q_for_names`.
+- Sigma de cada observación con la misma idea que `roca.core.smoothing.observation_sigma` y Q con `q_for_names`.
 - **Respaldo con una sola cámara** (lo que una cámara no puede triangular):
   - **Cascos**: rayo cortado con el suelo, z = 0,05 m.
   - **Cruz**: rayo cortado con el plano z = altura de la cruz. Esa altura se aprende en línea de los frames
@@ -193,7 +193,7 @@ class Coach:          # cumple CoachProto
   - cada frase tiene su `cooldown_s` (no repetir la misma en 15 s);
   - prioridad seguridad > aire > figura > postura;
   - nada en los 2 s siguientes a una transición o en paradas, salvo seguridad;
-  - umbrales iniciales iguales a los de `roca/scoring.py` y modificables en `thresholds`.
+  - umbrales iniciales iguales a los de `roca/offline/scoring.py` y modificables en `thresholds`.
 - **Seguimiento de la reprise** (opcional en la v1): en qué ejercicio va según `protocol.BOUNDARIES`, para avisos
   anticipados ("prepara la transición en K").
 
@@ -243,12 +243,12 @@ python scripts/run_live.py config_pista.json --camaras 0 1 --voz web --grabar se
   - `session.json` listo para `run_video.py` (en modo cámaras, con los vídeos y csv del Recorder).
 - Al terminar (Ctrl+C o fin del vídeo): cierra todo ordenadamente y lanza el 3D completo en segundo plano, salvo
   con `--sin-3d`.
-- Informe: `roca/report.py` y `web/app.js` muestran los avisos de `cues.json` en la línea de tiempo del recorrido
+- Informe: `roca/offline/report.py` y `web/app.js` muestran los avisos de `cues.json` en la línea de tiempo del recorrido
   (marca + texto). Es el único cambio en código existente fuera de `roca/live/`, y lo hace solo el integrador.
 - Vista en vivo opcional (`--ver`): ventana de OpenCV con las cámaras, los puntos y el último aviso.
 - `--sin-reprise`: clase libre; el Coach no sigue la hoja (`Coach(reprise=False)`). Es lo habitual en la pista.
 - El 3D de después nunca se pierde: `run_video.py` guarda `work/reconstruction.npz` antes de analizar y, si la
-  trayectoria no sigue la reprise, hace un informe de **sesión libre, sin nota** (`roca/free_session.py`) en vez de
+  trayectoria no sigue la reprise, hace un informe de **sesión libre, sin nota** (`roca/offline/free_session.py`) en vez de
   fallar. Al cerrar, el Recorder remuestrea a fps constantes si alguna cámara se ha desviado o ha perdido frames
   (`--remuestrear auto`), y `session.json` usa esos vídeos con `offset_frames` 0. `--esperar-3d` espera al 3D y
   dice si ha dejado reconstrucción e informe.
@@ -282,7 +282,7 @@ python scripts/run_live.py config_pista.json --camaras 0 1 --voz web --grabar se
      el vídeo existe.
 5. **Licencias** (es un producto comercial): no usar Ultralytics/YOLOv8+ (AGPL) ni modelos o datasets no
    comerciales en código que vaya al producto. SuperAnimal y PFERD se admiten solo detrás de una opción marcada
-   `solo_prototipo`. Cada dependencia nueva va a `requirements-video.txt` con su licencia en un comentario.
+   `solo_prototipo`. Cada dependencia nueva va a `pyproject.toml` con su licencia en un comentario.
 6. **Idioma**: código, comentarios, textos y documentación en español, con el mismo estilo que el resto de `roca/`.
 7. **Git**: los agentes **no hacen commits** ni tocan ramas. El commit lo decide el usuario y no lleva línea de
    coautor.

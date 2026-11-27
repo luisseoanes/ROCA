@@ -4,7 +4,7 @@ Uso:
     python scripts/run_video.py sesion/session.json              # informe en web/data/
     python scripts/run_video.py sesion/session.json --solo-3d    # sólo reconstrucción -> work/reconstruction.npz
 
-Formato de session.json: ver roca/session.py.
+Formato de session.json: ver roca/offline/session.py.
 """
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ except Exception:
 
 import numpy as np  # noqa: E402
 
-from roca.report import write_web_data  # noqa: E402
-from roca.session import load_session, reconstruct, run_session  # noqa: E402
+from roca.offline.report import write_web_data  # noqa: E402
+from roca.offline.session import load_session, reconstruct, run_session  # noqa: E402
 
 
 def main():

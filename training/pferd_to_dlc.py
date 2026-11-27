@@ -6,7 +6,7 @@ LICENCIA: los datos son sólo para investigación no comercial y no se pueden re
 revisarlo antes de usar un modelo entrenado con PFERD en un producto comercial.
 
 El mapeo PFERD -> ROCA está en training/pferd_mapping.json (nombres sin el prefijo IDn_).
-Lectura y normalización de los datos: roca/pferd.py.
+Lectura y normalización de los datos: roca/data/pferd.py.
 
 Inspeccionar (sujetos, cámaras, marcadores):
     python training/pferd_to_dlc.py inspect --dataset data/PFERD/dataset
@@ -27,9 +27,9 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
 
-from roca.dlc_io import export_video_labels  # noqa: E402
-from roca.pferd import find_trials, load_kp2d, load_mapping, to_roca  # noqa: E402
-from roca.skeleton import HORSE_KP  # noqa: E402
+from roca.data.dlc_io import export_video_labels  # noqa: E402
+from roca.data.pferd import find_trials, load_kp2d, load_mapping, to_roca  # noqa: E402
+from roca.core.skeleton import HORSE_KP  # noqa: E402
 
 
 def cmd_inspect(a):

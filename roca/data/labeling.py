@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .camera import Camera
+from ..core.camera import Camera
 from .multiview import epipolar_curve, in_image, project_distorted, triangulate_clicks, undistort
 
 

@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
 
-from roca.skeleton import HORSE_KP  # noqa: E402
+from roca.core.skeleton import HORSE_KP  # noqa: E402
 
 
 def label(r: dict) -> str:
@@ -57,7 +57,7 @@ def trace(npz: Path, step: int = 2) -> dict | None:
 
 def write_local(files: list[Path], runs: list[dict], out: Path) -> None:
     """Esqueletos 3D en mm (enteros) para el visor + vídeos disponibles. Uso interno."""
-    from roca.skeleton import HORSE_EDGES
+    from roca.core.skeleton import HORSE_EDGES
 
     mm = lambda A: [None if not np.isfinite(v) else int(round(v * 1000)) for v in A.ravel()]  # noqa: E731
     by_id = {f.stem: f for f in files}

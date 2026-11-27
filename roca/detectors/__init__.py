@@ -49,7 +49,7 @@ class NoRider:
     """Sesión sin jinete (caballo a la mano, datasets como PFERD): no devuelve ningún punto."""
 
     def __init__(self):
-        from ..skeleton import RIDER_KP
+        from ..core.skeleton import RIDER_KP
         self.names = RIDER_KP
 
     def detect_video(self, path, frames, context=None):

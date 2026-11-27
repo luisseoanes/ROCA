@@ -32,10 +32,10 @@ except Exception:
 
 import numpy as np  # noqa: E402
 
-from roca.dlc_io import export_video_labels, read_frames, write_coco_keypoints  # noqa: E402
-from roca.multiview import pick_label_frames, pseudo_labels  # noqa: E402
-from roca.session import load_session, reconstruct  # noqa: E402
-from roca.skeleton import HORSE_KP, RIDER_EDGES, RIDER_KP, edges_idx  # noqa: E402
+from roca.data.dlc_io import export_video_labels, read_frames, write_coco_keypoints  # noqa: E402
+from roca.data.multiview import pick_label_frames, pseudo_labels  # noqa: E402
+from roca.offline.session import load_session, reconstruct  # noqa: E402
+from roca.core.skeleton import HORSE_KP, RIDER_EDGES, RIDER_KP, edges_idx  # noqa: E402
 
 NH = len(HORSE_KP)
 JOINTS = {"horse": (slice(0, NH), HORSE_KP), "rider": (slice(NH, NH + len(RIDER_KP)), RIDER_KP)}
@@ -48,7 +48,7 @@ RELIABLE_SUPERANIMAL = ["nose", "eye", "poll", "tail_base"] + [f"{leg}_{p}" for 
 
 def evaluate(labels: list[dict], gt: list[np.ndarray], recon: dict, joints: slice) -> dict:
     """Error de las pseudo-etiquetas y del detector frente a PFERD, en los mismos puntos."""
-    from roca.calibration import undistort_points
+    from roca.core.calibration import undistort_points
 
     e_all, e_hard, e_det_hard = [], [], []
     for c, lb in enumerate(labels):
@@ -148,7 +148,7 @@ def main():
     print(f"Se exportarían {len(picks)} frames por cámara ({len(picks) * len(labels)} imágenes)")
 
     if a.eval:
-        from roca.pferd import session_gt_2d
+        from roca.data.pferd import session_gt_2d
         gt = session_gt_2d(cfg["_path"], recon["per_cam_frames"])
         if gt is None:
             print("  --eval: la sesión no es de PFERD")

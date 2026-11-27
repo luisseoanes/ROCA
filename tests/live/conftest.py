@@ -1,6 +1,6 @@
 """Utilidades compartidas de los tests de aceptación del modo en vivo (fábrica, docs/fabrica/ESPEC_TIEMPO_REAL.md).
 
-Mundo sintético con verdad conocida: recorrido de `roca.synth`, rig de 6 cámaras alrededor de la pista y
+Mundo sintético con verdad conocida: recorrido de `roca.data.synth`, rig de 6 cámaras alrededor de la pista y
 detecciones 2D simuladas (ruido, oclusión del lado lejano y atípicos), convertidas a `Detection2D`.
 Todo determinista (semillas fijas). NO modificar para hacer pasar un test: los agentes pueden añadir
 fixtures nuevas, pero no cambiar las existentes.
@@ -19,9 +19,9 @@ sys.path.insert(0, str(ROOT))
 
 from roca import synth  # noqa: E402
 from roca.live.contracts import (N_ALL, N_H, SRC_TRIANGULATED, Detection2D, LiveState)  # noqa: E402
-from roca.pipeline import side_vector  # noqa: E402
-from roca.protocol import DEMO_PROFILE, IDEAL_PROFILE  # noqa: E402
-from roca.skeleton import RIDER_KP, hidx  # noqa: E402
+from roca.offline.pipeline import side_vector  # noqa: E402
+from roca.offline.protocol import DEMO_PROFILE, IDEAL_PROFILE  # noqa: E402
+from roca.core.skeleton import RIDER_KP, hidx  # noqa: E402
 
 FPS = 25.0
 SESSION_1211 = ROOT / "sesiones" / "pista_2026-11-12" / "session.json"

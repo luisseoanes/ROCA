@@ -17,6 +17,7 @@ import pytest
 from roca.live.contracts import Frame
 
 pytest.importorskip("rtmlib")
+pytest.importorskip("torch")   # detect.py elige dispositivo con torch (entorno .venv-dlc)
 cv2 = pytest.importorskip("cv2")
 det = pytest.importorskip("roca.live.detect")
 

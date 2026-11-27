@@ -12,10 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 cv2 = pytest.importorskip("cv2")
 
 from roca.detectors import NoRider, build  # noqa: E402
-from roca.pferd import (DEFAULT_MAPPING, GroundTruthHorse, find_trials, load_kp2d, load_mapping,  # noqa: E402
+from roca.data.pferd import (DEFAULT_MAPPING, GroundTruthHorse, find_trials, load_kp2d, load_mapping,  # noqa: E402
                         normalize_label, to_roca, write_session)
-from roca.session import load_session, reconstruct  # noqa: E402
-from roca.skeleton import HORSE_KP  # noqa: E402
+from roca.offline.session import load_session, reconstruct  # noqa: E402
+from roca.core.skeleton import HORSE_KP  # noqa: E402
 
 TRIAL = "20201128_ID_9_0001"
 SERIALS = ["11111", "22222", "33333", "44444"]

@@ -27,7 +27,7 @@ except Exception:
 
 import numpy as np  # noqa: E402
 
-from roca.video import _cv2, brightness_signal, estimate_offsets, iter_frames, probe  # noqa: E402
+from roca.core.video import _cv2, brightness_signal, estimate_offsets, iter_frames, probe  # noqa: E402
 
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".mts", ".m4v"}
 

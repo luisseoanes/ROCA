@@ -8,7 +8,7 @@ cv2 = pytest.importorskip("cv2")
 
 from roca.detectors.guided import RiderGuidedDetector, crop_square  # noqa: E402
 from roca.detectors.horse import SA_TO_ROCA  # noqa: E402
-from roca.skeleton import HORSE_KP, RIDER_KP  # noqa: E402
+from roca.core.skeleton import HORSE_KP, RIDER_KP  # noqa: E402
 
 W, H = 640, 360
 

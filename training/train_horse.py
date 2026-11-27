@@ -30,7 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from roca.skeleton import HORSE_EDGES, HORSE_KP  # noqa: E402
+from roca.core.skeleton import HORSE_EDGES, HORSE_KP  # noqa: E402
 
 
 def placeholder_video(path: Path, w: int, h: int) -> Path:

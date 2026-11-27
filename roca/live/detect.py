@@ -51,7 +51,7 @@ from ..detectors.base import apply_mapping
 from ..detectors.guided import GOOD_POINTS, SuperAnimalCrops, crop_square
 from ..detectors.horse import SA_TO_ROCA
 from ..detectors.rider import RTMPoseRider, body_ok, box_from_keypoints, on_horse
-from ..skeleton import HORSE_KP, RIDER_KP
+from ..core.skeleton import HORSE_KP, RIDER_KP
 from .contracts import N_H, N_R, Detection2D, Frame
 
 PROPAGATED_CONF = 0.6      # factor de confianza de los puntos del caballo propagados (ESPEC §4.2)

@@ -12,13 +12,13 @@ Entregables: `roca/live/filter.py` y `roca/live/fusion.py`.
 1. Lee `CLAUDE.md`, `docs/fabrica/ESPEC_TIEMPO_REAL.md` (§3, §4.3 y §5) y `roca/live/contracts.py`.
 2. Lee tus tests: `tests/live/test_fusion.py` y el mundo sintético de `tests/live/conftest.py`.
 3. Reutiliza importando, no copiando:
-   - `roca/triangulation.py` (`triangulate`: RANSAC más triangulación óptima de dos vistas, ~1,5 ms por frame con
+   - `roca/core/triangulation.py` (`triangulate`: RANSAC más triangulación óptima de dos vistas, ~1,5 ms por frame con
      6 cámaras);
-   - `roca/calibration.py` (`undistort_points`, `load_camera`);
-   - `roca/smoothing.py`: el modelo físico, `q_for_names` y `observation_sigma`. Tu `CausalKalman` es la pasada
+   - `roca/core/calibration.py` (`undistort_points`, `load_camera`);
+   - `roca/core/smoothing.py`: el modelo físico, `q_for_names` y `observation_sigma`. Tu `CausalKalman` es la pasada
      hacia delante de `kalman_smooth`, convertida en un objeto con `step()`. Extrae la lógica común si hace falta,
      pero **sin cambiar el comportamiento de `kalman_smooth`**: su suite tiene que seguir en verde;
-   - `roca/session.py` (`load_session`) para `load_session_rig`.
+   - `roca/offline/session.py` (`load_session`) para `load_session_rig`.
 
 ## Qué construir
 - `CausalKalman.step(y, sigma, dt)` y `Fusion.update(dets)`. Firmas en la ESPEC §4.3.
@@ -44,5 +44,5 @@ informe y pídelo en "Cambios de contrato pedidos".
 - Actualiza tu fila y la tabla de mediciones de `docs/fabrica/TAREAS.md`: MPJPE causal, cobertura, ms por update,
   error con una cámara.
 - Responde con el resultado de los tests (copiado), las mediciones y las limitaciones.
-- Solo tocas tus dos ficheros (y `roca/smoothing.py` si extraes lógica común sin cambiar su comportamiento), más tus
+- Solo tocas tus dos ficheros (y `roca/core/smoothing.py` si extraes lógica común sin cambiar su comportamiento), más tus
   filas de `TAREAS.md`. Nada de git.

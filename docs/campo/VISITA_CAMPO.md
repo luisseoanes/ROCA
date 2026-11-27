@@ -12,7 +12,7 @@ la 1 y la 2 se pueden juntar llegando temprano a medir y montar.
 ## Visita 1: reconocimiento
 
 - [ ] Medir la pista: 20×40 o 20×60, y la posición real de cada letra con un medidor láser. La
-      calibración extrínseca depende de ellas (`roca/arena.py`).
+      calibración extrínseca depende de ellas (`roca/core/arena.py`).
 - [ ] Elegir el sitio de las 6 cámaras: alrededor de la pista y a 2–3 m de altura. Cada letra tiene que
       verse desde varias cámaras, y nada (vallas, columnas, público) debe tapar al caballo.
 - [ ] Luz: a qué hora entra sol directo, si hay contraluces y si en pista cubierta los focos parpadean
@@ -53,7 +53,7 @@ con ROCA instalado y 2 discos.
    volver a calibrarla).
 
 Con este material se cubren el procesado del vídeo real, el etiquetado y las pseudo-etiquetas
-(docs/REENTRENAMIENTO.md) y la validación del jinete.
+(docs/tecnico/REENTRENAMIENTO.md) y la validación del jinete.
 
 ## Visita 3: reprises con juez
 

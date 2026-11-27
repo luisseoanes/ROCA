@@ -1,0 +1,45 @@
+# ROCA: instalación y dependencias (fuente única; los requirements-*.txt solo remiten aquí).
+#
+#   python3.12 -m venv .venv-dlc && .venv-dlc/bin/pip install -e ".[dlc,dev]"    # todo (detectores incluidos)
+#   python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"                  # solo núcleo y tests sin modelos
+#
+# Producto comercial: cada dependencia lleva su licencia. Nada AGPL (Ultralytics/YOLOv8+). Los PESOS de
+# SuperAnimal (DeepLabCut model zoo) y los datos de PFERD son de uso no comercial: solo prototipo (`solo_prototipo`).
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roca"
+version = "0.2.0"
+description = "Captura 3D multicámara de caballo y jinete, avisos de doma en vivo y puntuación asistida (Equitación de Trabajo)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",          # BSD-3-Clause
+    "scipy>=1.11",          # BSD-3-Clause
+]
+
+[project.optional-dependencies]
+video = [
+    "opencv-contrib-python>=4.9",   # Apache-2.0 (OpenCV >= 4.5): vídeo, ChArUco, distorsión
+    "rtmlib>=0.0.16",               # Apache-2.0: RTMPose/RTMW (jinete). Revisar las licencias de los datos de RTMW
+    "onnxruntime>=1.17",            # MIT: backend de RTMPose (CoreML en Apple Silicon); sin wheels para Python 3.13+
+    "tqdm",                         # MPL-2.0 / MIT: dependencia de rtmlib no declarada
+]
+dlc = [
+    "roca[video]",
+    "deeplabcut[modelzoo]>=3.0.2",  # LGPL-3.0 (código). Pesos SuperAnimal: no comerciales -> solo prototipo
+]
+dev = [
+    "pytest>=8",                    # MIT
+]
+
+[project.scripts]
+roca = "roca.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["roca*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

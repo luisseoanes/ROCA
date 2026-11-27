@@ -14,21 +14,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 cv2 = pytest.importorskip("cv2")
 
 from roca import arena  # noqa: E402
-from roca.calibration import (BoardSpec, board_image, calibrate_extrinsics, calibrate_intrinsics,  # noqa: E402
+from roca.core.calibration import (BoardSpec, board_image, calibrate_extrinsics, calibrate_intrinsics,  # noqa: E402
                               load_camera, save_camera, undistort_points)
-from roca.camera import Camera  # noqa: E402
+from roca.core.camera import Camera  # noqa: E402
 from roca.detectors.base import apply_mapping  # noqa: E402
 from roca.detectors.rider import COCO17, COCO_TO_ROCA, select_rider  # noqa: E402
 from roca.detectors.horse import SA_QUADRUPED, SA_TO_ROCA  # noqa: E402
-from roca.pipeline import side_vector  # noqa: E402
-from roca.protocol import DEMO_PROFILE  # noqa: E402
-from roca.report import build_report  # noqa: E402
-from roca.scoring import score  # noqa: E402
-from roca.analysis import analyze  # noqa: E402
-from roca.session import frame_plan, load_session, run_session  # noqa: E402
-from roca.skeleton import HORSE_KP, RIDER_KP, hidx  # noqa: E402
-from roca.synth import make_rig, simulate_ride  # noqa: E402
-from roca.video import estimate_offsets, probe  # noqa: E402
+from roca.offline.pipeline import side_vector  # noqa: E402
+from roca.offline.protocol import DEMO_PROFILE  # noqa: E402
+from roca.offline.report import build_report  # noqa: E402
+from roca.offline.scoring import score  # noqa: E402
+from roca.offline.analysis import analyze  # noqa: E402
+from roca.offline.session import frame_plan, load_session, run_session  # noqa: E402
+from roca.core.skeleton import HORSE_KP, RIDER_KP, hidx  # noqa: E402
+from roca.data.synth import make_rig, simulate_ride  # noqa: E402
+from roca.core.video import estimate_offsets, probe  # noqa: E402
 
 DIST = np.array([-0.12, 0.03, 0.0005, -0.0004, 0.0])
 

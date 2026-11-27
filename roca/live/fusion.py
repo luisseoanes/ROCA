@@ -4,13 +4,13 @@ Cada llamada a `Fusion.update` hace, para un único instante:
   1. Sincronía: se quedan las detecciones cuya `t` diste ≤ `sync_tol_s` de la más reciente. Las más viejas no se
      triangulan con las demás (mezclar instantes distintos da puntos falsos que pasan el RANSAC) y se anotan en
      `meta["stale_cams"]`.
-  2. Distorsión con `roca.calibration.undistort_points` y triangulación con `roca.triangulation.triangulate`
+  2. Distorsión con `roca.core.calibration.undistort_points` y triangulación con `roca.core.triangulation.triangulate`
      (RANSAC + triangulación óptima de dos vistas), la misma del carril de después.
   3. Respaldo de una cámara para lo que no se puede triangular: el rayo del píxel se corta con un plano de altura
      conocida (suelo para los cascos, altura de la cruz aprendida en línea para la cruz) o, para el resto, con el
      plano perpendicular al eje de la cámara que pasa por la posición predicha por el filtro. Sigma inflada.
-  4. Filtro de Kalman causal (`roca.live.filter.CausalKalman`, mismo modelo que `roca.smoothing`) con la sigma de
-     cada observación calculada como `roca.smoothing.observation_sigma`.
+  4. Filtro de Kalman causal (`roca.live.filter.CausalKalman`, mismo modelo que `roca.core.smoothing`) con la sigma de
+     cada observación calculada como `roca.core.smoothing.observation_sigma`.
   5. Posición, velocidad y rumbo del caballo en la pista desde una trayectoria 2D propia (`_horse_track`), que en
      cada paso usa la mejor fuente disponible: la cruz, otro punto del tronco o la mediana de los cascos, llevados a
      la cruz con su desplazamiento a lo largo del caballo. Rechaza saltos imposibles y publica su fiabilidad en
@@ -31,10 +31,10 @@ from pathlib import Path
 
 import numpy as np
 
-from ..calibration import load_camera, undistort_points
-from ..camera import Camera
-from ..smoothing import observation_sigma, q_for_names
-from ..triangulation import triangulate
+from ..core.calibration import load_camera, undistort_points
+from ..core.camera import Camera
+from ..core.smoothing import observation_sigma, q_for_names
+from ..core.triangulation import triangulate
 from .contracts import (ALL_KP, N_ALL, N_H, SRC_NONE, SRC_PREDICTED, SRC_SINGLE, SRC_TRIANGULATED, Detection2D,
                         LiveState)
 from .filter import CausalKalman
@@ -77,8 +77,8 @@ MIN_HEADING_SPEED_MS = 0.8      # por debajo, la dirección de la velocidad es r
 
 
 def load_session_rig(session_json: str) -> tuple[list[Camera], list, float]:
-    """Cámaras, distorsiones y fps de un `session.json` existente (el mismo formato que `roca/session.py`)."""
-    from ..session import load_session
+    """Cámaras, distorsiones y fps de un `session.json` existente (el mismo formato que `roca/offline/session.py`)."""
+    from ..offline.session import load_session
 
     cfg = load_session(session_json)
     rig, dists = [], []
@@ -91,7 +91,7 @@ def load_session_rig(session_json: str) -> tuple[list[Camera], list, float]:
     if not Path(cfg["cameras"][0]["video"]).exists() or fps <= 0:
         return rig, dists, fps
     try:   # la frecuencia del vídeo manda sobre la que se guardó en la calibración
-        from ..video import probe
+        from ..core.video import probe
         fps = float(probe(cfg["cameras"][0]["video"]).fps)
     except Exception:   # noqa: BLE001 - sin OpenCV o vídeo ilegible: queda la de la calibración
         pass

@@ -17,10 +17,10 @@ import numpy as np
 import pytest
 
 from roca import synth
-from roca.camera import look_at
+from roca.core.camera import look_at
 from roca.live.contracts import N_H, Detection2D
-from roca.pipeline import side_vector
-from roca.skeleton import hidx
+from roca.offline.pipeline import side_vector
+from roca.core.skeleton import hidx
 from tests.live.conftest import SESSION_1211, detections_at
 
 fusion_mod = pytest.importorskip("roca.live.fusion", reason="roca/live/fusion.py aún no existe (roca-fusion)")

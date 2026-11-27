@@ -23,7 +23,7 @@ cámaras están separadas 9,3 m.
   Comprobado con el audio de los vídeos ya unificados: 2,5 ms de desfase mediano.
 - Precisión: ±17 ms, que es medio frame. Además puede haber un sesgo de 10–20 ms, porque el sonido llega con distinto
   retardo a cada teléfono y cada uno tiene su propio retardo entre audio y vídeo. En las próximas grabaciones
-  conviene un flash o una palmada visible al principio (docs/VISITA_CAMPO.md).
+  conviene un flash o una palmada visible al principio (docs/campo/VISITA_CAMPO.md).
 - Estabilidad: el iPhone está fijo desde el segundo 3 y el Samsung se reacomoda 3–5 px hasta T≈40 s.
   `start_frame` = 240 (T=8 s). El iPhone se recoge hacia T≈430 s, así que `stop_frame` = 12780.
 
@@ -111,7 +111,7 @@ nunca para el modelo del producto.**
 - **Cámaras bajas y juntas.** A 1,3 m de altura, un píxel equivale a mucho en profundidad en el fondo de la pista:
   a 25 m, ~0,7 m en el suelo. Con solo 9 m entre cámaras, la profundidad 3D en la mitad lejana de la pista tiene
   bastante más error que la posición lateral. Para medir figuras o pisadas en toda la pista hace falta más altura
-  (2–3 m) y cámaras repartidas alrededor (docs/VISITA_CAMPO.md).
+  (2–3 m) y cámaras repartidas alrededor (docs/campo/VISITA_CAMPO.md).
 - **Pared derecha y placa H.** Solo la ve el iPhone y la base de esa pared no es fiable: tablones inclinados y en
   sombra. Por eso no se usa. La H se calcula con la misma altura que A y B, y si en realidad está más baja, el
   suelo cerca de la pared derecha en la vista del iPhone puede tener unos 10–20 cm de error.
@@ -129,7 +129,7 @@ python scripts/run_video.py sesiones/pista_2026-11-12/session.json              
 ```
 
 El detector del caballo (SuperAnimal) va a ~1,5–2 s/frame en la CPU de este Mac. La sesión completa
-(2 × 12.540 frames) son ~12 h aquí; con la GPU del PC (docs/ENTRENAMIENTO_PC.md) es mucho menos.
+(2 × 12.540 frames) son ~12 h aquí; con la GPU del PC (docs/tecnico/ENTRENAMIENTO_PC.md) es mucho menos.
 Para probar más rápido: `"stride": 2` en `session.json`.
 
 `calib/metodo/` guarda los scripts usados (en bruto, con rutas de trabajo temporales) para rehacer la calibración.

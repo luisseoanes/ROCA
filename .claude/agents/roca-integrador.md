@@ -12,7 +12,7 @@ real, sin acumular retraso, y que al terminar el informe 3D muestre qué se le d
    estados, mediciones y **cambios de contrato pedidos**, que decides tú.
 2. Lee los módulos de la ola 1 (`roca/live/*.py`) y sus informes en `TAREAS.md`.
 3. Lee tus tests: `tests/live/test_engine.py`.
-4. Para el informe: `roca/report.py` (`build_report`, `write_web_data`), `web/app.js` (línea de tiempo) y
+4. Para el informe: `roca/offline/report.py` (`build_report`, `write_web_data`), `web/app.js` (línea de tiempo) y
    `scripts/run_video.py`.
 
 ## Qué construir
@@ -27,10 +27,10 @@ real, sin acumular retraso, y que al terminar el informe 3D muestre qué se le d
   - parada limpia con Ctrl+C (`signal`) o fin de fuente, sin hilos colgados.
 - `scripts/run_live.py`: modos `--replay <session.json>` (con `--desde`, `--durante` y `--velocidad`) y
   `--camaras <specs...>` (con `--calib` y `--grabar <dir>`), más `--voz`, `--salida`, `--sin-3d` y `--ver`.
-  - Al terminar en modo cámaras, escribe un `session.json` compatible con `roca/session.py` y lanza
+  - Al terminar en modo cámaras, escribe un `session.json` compatible con `roca/offline/session.py` y lanza
     `scripts/run_video.py` en segundo plano, salvo `--sin-3d`.
   - Imprime la URL de la página del jinete y el estado cada 2 s: Hz por cámara, cobertura, último aviso y latencia.
-- Informe: `roca/report.py` incluye `cues` (si hay un `cues.json` junto a la reconstrucción) y `web/app.js` los
+- Informe: `roca/offline/report.py` incluye `cues` (si hay un `cues.json` junto a la reconstrucción) y `web/app.js` los
   pinta en la línea de tiempo (marca más texto al pasar el ratón). Es el único cambio permitido en código existente
   fuera de `roca/live/`: mínimo y sin romper nada.
 

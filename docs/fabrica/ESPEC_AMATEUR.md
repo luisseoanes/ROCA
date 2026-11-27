@@ -67,7 +67,7 @@ CATEGORIA_POR_DEFECTO = "senior_iniciados"
 def hoja(clave: str) -> Hoja   # .movimientos (lista de Movement, como protocol.py), .conjunto, .max_puntos,
                                # .tiempo_limite_s, .ruta(perfil), .limites (BOUNDARIES), .fuente
 ```
-- `roca/protocol.py`, `roca/scoring.py`, `roca/segmentation.py`, `roca/analysis.py` y `roca/live/*` leen de
+- `roca/offline/protocol.py`, `roca/offline/scoring.py`, `roca/offline/segmentation.py`, `roca/offline/analysis.py` y `roca/live/*` leen de
   `roca/reglas/`. `protocol.py` se queda como capa de compatibilidad, para que los tests actuales no cambien.
 - **Toda función que dependa de la categoría la recibe como parámetro**, con `senior_iniciados` por defecto.
   `session.json` y `run_live.py` llevan `"categoria"`.
@@ -91,7 +91,7 @@ def hoja(clave: str) -> Hoja   # .movimientos (lista de Movement, como protocol.
 - **Controles medibles por movimiento**: los que ya existen (círculo, línea, parada, transición, alargamiento, nuca)
   y, además, los nuevos de §2.4.
 - **Ruta y `BOUNDARIES` de cada hoja**, para segmentar y para el seguimiento en vivo. La de iniciados va también en
-  el generador sintético (`roca/synth.py`). Basta con la trayectoria del centro del caballo y el aire; la postura
+  el generador sintético (`roca/data/synth.py`). Basta con la trayectoria del centro del caballo y el aire; la postura
   lateral de los movimientos nuevos se prueba con tests sintéticos específicos.
 
 ### 2.4 Controles nuevos (en 3D; ESPEC de la fusión para la precisión)

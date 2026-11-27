@@ -18,9 +18,9 @@ try:
 except Exception:
     pass
 
-from roca.pipeline import run_poc  # noqa: E402
-from roca.protocol import DEMO_PROFILE, IDEAL_PROFILE  # noqa: E402
-from roca.report import write_web_data  # noqa: E402
+from roca.offline.pipeline import run_poc  # noqa: E402
+from roca.offline.protocol import DEMO_PROFILE, IDEAL_PROFILE  # noqa: E402
+from roca.offline.report import write_web_data  # noqa: E402
 
 
 def main():

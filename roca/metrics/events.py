@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..skeleton import hidx, ridx
+from ..core.skeleton import hidx, ridx
 from .gait import _runs
 
 

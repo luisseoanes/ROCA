@@ -210,6 +210,15 @@ def cmd_export(a):
                 total += len(rows)
             else:
                 shutil.rmtree(folder, ignore_errors=True)
+        hechas = {f"{name}_{c}_manual": {"caballo": a.caballo or name, "toma": name, "camara": c}
+                  for c in P.cams if (Path(a.horse) / f"{name}_{c}_manual").exists()}
+        if hechas:
+            from roca.entrenamiento.datos import escribir_manifiesto
+
+            # Caballo y licencia: el entrenamiento reserva caballos enteros para la prueba y lleva el linaje de
+            # licencias hasta el modelo. Sin --caballo, cada sesión cuenta como un caballo distinto.
+            escribir_manifiesto(a.horse, a.fuente or Path(a.horse).resolve().parent.name, a.licencia, "manual", hechas,
+                                fps=float(P.meta.get("fps", 30.0)), origen=f"etiquetado manual de {name}")
         print(f"Caballo: {total} imágenes -> {a.horse}")
     if a.rider:
         out = Path(a.rider)
@@ -249,6 +258,11 @@ def main():
     p.add_argument("--min-points", type=int, default=8, help="puntos del caballo mínimos por imagen")
     p.add_argument("--scorer", default="roca")
     p.add_argument("--include-unreviewed", action="store_true", help="exportar también frames no revisados (sólo clics manuales)")
+    p.add_argument("--caballo", default=None, help="nombre del caballo (para no mezclar caballos entre entrenamiento y "
+                   "prueba); por defecto, el nombre de la sesión")
+    p.add_argument("--licencia", default="propia", choices=("propia", "cc-by", "revisar", "no_comercial"),
+                   help="propia: grabación propia con consentimiento firmado para uso comercial")
+    p.add_argument("--fuente", default=None, help="nombre de la fuente en fuente.json (por defecto, la carpeta)")
     a = ap.parse_args()
     {"prepare": cmd_prepare, "serve": cmd_serve, "export": cmd_export}[a.cmd](a)
 

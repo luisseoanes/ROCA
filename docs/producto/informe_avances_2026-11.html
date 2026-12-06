@@ -57,8 +57,8 @@ figcaption { font-size: 8.4pt; color: #5a5955; margin-top: 1.5mm; }
   <div class="kpis">
     <div class="kpi"><b>2 carriles</b><span>Avisos en vivo mientras se graba + análisis 3D completo al terminar</span></div>
     <div class="kpi"><b>51</b><span>correcciones distintas por voz, cada una con su fuente (FEI, USDF, reglamento)</span></div>
-    <div class="kpi"><b>&lt; 1 s</b><span>de la imagen a la voz en el oído del jinete (estimado)</span></div>
-    <div class="kpi"><b>172</b><span>pruebas automáticas que se ejecutan en cada cambio, todas en verde</span></div>
+    <div class="kpi"><b>0,7–0,8 s</b><span>de la imagen a que empieza a sonar la corrección (medido)</span></div>
+    <div class="kpi"><b>228</b><span>pruebas automáticas que se ejecutan en cada cambio, todas en verde</span></div>
   </div>
 
   <div class="callout ok">
@@ -161,7 +161,7 @@ figcaption { font-size: 8.4pt; color: #5a5955; margin-top: 1.5mm; }
 
   <h3>7. Calidad: pruebas y verificación</h3>
   <ul>
-    <li><b>172 pruebas automáticas</b>, todas en verde, que se ejecutan con cada cambio:
+    <li><b>228 pruebas automáticas</b>, todas en verde, que se ejecutan con cada cambio:
       <ul>
         <li>precisión 3D;</li>
         <li>velocidad;</li>
@@ -172,7 +172,7 @@ figcaption { font-size: 8.4pt; color: #5a5955; margin-top: 1.5mm; }
     </li>
     <li><b>Recorridos sintéticos con errores conocidos:</b> el sistema tiene que encontrarlos todos y no inventar ninguno.</li>
     <li><b>Pruebas con la grabación real</b> del 12-11 en cada cambio, para que lo que funciona no se rompa.</li>
-    <li><b>Verificación independiente:</b> la parte de tiempo real está <b>apta para probar en la pista</b>. La revisión final de las reglas y los avisos nuevos está en curso.</li>
+    <li><b>Verificación independiente:</b> el sistema completo (tiempo real, reglas y avisos nuevos) está <b>apto para probar en la pista, con condiciones</b>: un entrenador presente y el portátil dedicado solo a ROCA.</li>
   </ul>
 
   <h3>8. Orden del proyecto</h3>
@@ -191,6 +191,7 @@ figcaption { font-size: 8.4pt; color: #5a5955; margin-top: 1.5mm; }
   <ul>
     <li><b>4 a 6 cámaras a 2,5–3 m de altura</b>, repartidas alrededor de la pista y nunca dos en el mismo extremo.</li>
     <li><b>Por qué es imprescindible:</b> con los dos móviles de la prueba del 12-11 (a 1,3 m y en el mismo extremo), el sistema solo podía medir el aire una parte pequeña del tiempo, y la posición del pie y de las manos casi nunca. Con cámaras altas y repartidas, la cobertura sube de forma clara.</li>
+    <li><b>Con solo 2 cámaras, ROCA no vigila bien el asiento</b> («Al centro de la silla», «Hombros nivelados»): casi nunca puede medirlo con fiabilidad y prefiere callar. La caída y el caballo desbocado sí los avisa. Por eso recomendamos <b>4 cámaras como mínimo</b> y, hasta entonces, que un entrenador vigile el asiento. Que ROCA no diga nada sobre el asiento no significa que esté bien.</li>
     <li><b>Con esos vídeos se prueba en real:</b>
       <ul>
         <li>el tiempo real con las cámaras definitivas;</li>
@@ -225,7 +226,7 @@ figcaption { font-size: 8.4pt; color: #5a5955; margin-top: 1.5mm; }
 
   <h2>Próximos pasos</h2>
   <ol class="steps">
-    <li><b>Cerrar la revisión final</b> de las reglas y los avisos nuevos.</li>
+    <li><b>Tener el informe 3D listo al terminar la clase:</b> hoy tarda unas 2 horas para 7 minutos de vídeo; el objetivo es que no tarde más que la propia clase.</li>
     <li><b>Conectar el modelo con ajuste fino</b> y seguir optimizando los tiempos de procesamiento.</li>
     <li><b>Instalar las cámaras en la pista</b> y empezar a recibir los vídeos del club.</li>
     <li><b>Validar con el entrenador, los jinetes y un juez</b> sobre esos vídeos, y ajustar.</li>

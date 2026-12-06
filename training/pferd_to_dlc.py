@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 
 from roca.data.dlc_io import export_video_labels  # noqa: E402
+from roca.entrenamiento.datos import escribir_manifiesto  # noqa: E402
 from roca.data.pferd import find_trials, load_kp2d, load_mapping, to_roca  # noqa: E402
 from roca.core.skeleton import HORSE_KP  # noqa: E402
 
@@ -65,8 +66,10 @@ def cmd_convert(a):
     if not trials:
         raise SystemExit("No hay pruebas con vídeo para esos filtros")
     total = 0
+    carpetas, fps = {}, None
     for t in trials:
         d = load_kp2d(t["kp2d"])
+        fps = d["fps"]
         kp = to_roca(d["labels"], d["kp"], mapping)
         n_ok = np.isfinite(kp[..., 0]).sum(axis=1)
         good = np.where(n_ok >= a.min_points)[0][::a.every]
@@ -75,8 +78,16 @@ def cmd_convert(a):
         name = f"{t['subject']}_{t['trial']}_{t['cam']}"
         n = export_video_labels(t["video"], good, kp[good], out / name, HORSE_KP, a.scorer)
         total += n
+        if n:
+            carpetas[name] = {"caballo": t["subject"], "toma": t["trial"], "camara": t["cam"]}
         print(f"  {name}: {n} frames")
-    print(f"\n{total} frames etiquetados en {out}. Siguiente paso: training/train_horse.py")
+    if carpetas:
+        # Licencia y caballo de cada carpeta: el entrenamiento separa por caballo y por toma, y marca el modelo
+        # como solo_prototipo (PFERD es de uso no comercial).
+        escribir_manifiesto(out, "pferd", "no_comercial", "mocap", carpetas, fps=fps,
+                            origen="PFERD (Li et al., Scientific Data 2024, doi:10.7910/DVN/2EXONE): investigación no "
+                                   "comercial, sin redistribución")
+    print(f"\n{total} frames etiquetados en {out}. Siguiente paso: training/entrenar_caballo.py")
 
 
 def main():

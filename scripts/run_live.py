@@ -106,7 +106,8 @@ def parse_args(argv=None):
                          "alguna cámara se ha desviado o ha perdido frames)")
     ap.add_argument("--ver", action="store_true", help="ventana con las cámaras, los puntos y el último aviso")
     ap.add_argument("--caballo", default="guided",
-                    help="guided (SuperAnimal, solo_prototipo) | onnx:<ruta> | none")
+                    help="guided (SuperAnimal, solo_prototipo) | onnx:<ruta> | activo (roca modelo-instalar --activar) "
+                         "| none")
     ap.add_argument("--caballo-cada", type=int, default=2, help="detectar el caballo 1 de cada N frames")
     ap.add_argument("--dispositivo", default="auto", help="auto | cpu")
     ap.add_argument("--fusion-hz", type=float, default=25.0)
@@ -209,11 +210,31 @@ def save_linea_base(coach, horse: str | None, dests: list[Path]) -> None:
     log(f"Línea base guardada: {', '.join(str(x) for x in dests)} ({', '.join(sorted(lb))})")
 
 
+def resolver_caballo(caballo: str) -> str:
+    """`activo` -> `onnx:<modelo activado con roca modelo-instalar --activar>`."""
+    if caballo != "activo":
+        return caballo
+    from roca.entrenamiento.paquete import modelo_activo
+    onnx = modelo_activo(ROOT / "modelos")
+    if onnx is None:
+        raise SystemExit("No hay modelo activo: roca modelo-instalar <paquete.zip> --activar")
+    return f"onnx:{onnx}"
+
+
 def build_dets(n, fps, a):
     from roca.live.detect import build_detectors
+    a.caballo = resolver_caballo(a.caballo)
     if a.caballo == "guided":
         log("Caballo: SuperAnimal-Quadruped (solo_prototipo: licencia no comercial; para el producto, "
             "--caballo onnx:<modelo>)")
+    elif a.caballo.startswith("onnx:"):
+        from roca.detectors.onnx_pose import ModeloPoseOnnx
+        meta = ModeloPoseOnnx.leer_meta(a.caballo[5:])
+        lic = meta.get("licencia") or {"estado": "revisar", "motivos": ["el modelo no declara su licencia"]}
+        log(f"Caballo: {Path(a.caballo[5:]).name} ({meta.get('tipo', 'heatmap')}, licencia {lic.get('estado')})")
+        if lic.get("estado") != "comercial":
+            for m in lic.get("motivos", [])[:3]:
+                log(f"  · {m}")
     t0 = time.time()
     dets = build_detectors(n, fps, {"horse": a.caballo, "horse_every": a.caballo_cada, "device": a.dispositivo})
     log(f"Detectores listos en {time.time() - t0:.1f} s")

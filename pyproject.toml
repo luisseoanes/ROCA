@@ -29,7 +29,11 @@ video = [
 ]
 dlc = [
     "roca[video]",
-    "deeplabcut[modelzoo]>=3.0.2",  # LGPL-3.0 (código). Pesos SuperAnimal: no comerciales -> solo prototipo
+    "deeplabcut[modelzoo]>=3.0.2,<3.1",  # LGPL-3.0 (código). Pesos SuperAnimal: no comerciales -> solo prototipo.
+                                    # <3.1: el formato de los snapshots y de pytorch_config.yaml que lee
+                                    # roca/entrenamiento/ está probado con 3.0.x
+    "onnx>=1.17",                   # Apache-2.0: exportar el modelo del caballo a ONNX (roca/entrenamiento/exportar.py)
+    "pyyaml>=6",                    # MIT: recetas de entrenamiento (ya la trae DeepLabCut; se usa directamente)
 ]
 dev = [
     "pytest>=8",                    # MIT

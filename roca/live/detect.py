@@ -26,11 +26,11 @@ Qué hace en cada frame (y por qué, con lo medido en este Mac, M5, ver docs/fab
 Modelos del caballo (`horse=`):
   * `"guided"`: SuperAnimal-Quadruped (DeepLabCut). **solo_prototipo**: licencia no comercial, no puede ir al
     producto.
-  * `"onnx:<ruta.onnx>"`: un modelo propio top-down de mapas de calor (p. ej. HRNet entrenado con datos propios
-    y exportado a ONNX). Entrada (1, 3, H, W) RGB normalizada; salida (1, J, h, w) de mapas de calor. Los nombres
-    de los puntos y la normalización van en `<ruta>.json`: {"bodyparts": [...], "mapping": {...}?,
-    "mean": [...]?, "std": [...]?}; sin "mapping", los nombres deben ser los de `HORSE_KP`. No tiene detector de
-    cajas: la caja sale del caballo anterior o, si no hay, de la zona bajo el jinete.
+  * `"onnx:<ruta.onnx>"`: un modelo propio top-down (HRNet o RTMPose ajustado con `training/entrenar_caballo.py` y
+    exportado con `roca.entrenamiento.exportar`). Formato, recorte y decodificación en `roca.detectors.onnx_pose`,
+    idénticos a los de DeepLabCut y a los de la evaluación del modelo. Avisa al cargarlo si su licencia no es
+    `comercial`. No tiene detector de cajas: la caja sale del caballo anterior o, si no hay, de la zona bajo el
+    jinete.
   * `"none"`: solo jinete.
 
 `device`: `"auto"` (por defecto: CoreML para onnxruntime y `mps` para torch si existen; es lo más rápido
@@ -39,8 +39,6 @@ defecto de `rider_mode` y `device` son los elegidos por el benchmark.
 """
 from __future__ import annotations
 
-import json
-import os
 import threading
 import time
 from pathlib import Path
@@ -50,6 +48,7 @@ import numpy as np
 from ..detectors.base import apply_mapping
 from ..detectors.guided import GOOD_POINTS, SuperAnimalCrops, crop_square
 from ..detectors.horse import SA_TO_ROCA
+from ..detectors.onnx_pose import ModeloPoseOnnx, ort_session  # noqa: F401 (ort_session: API de este módulo)
 from ..detectors.rider import RTMPoseRider, body_ok, box_from_keypoints, on_horse
 from ..core.skeleton import HORSE_KP, RIDER_KP
 from .contracts import N_H, N_R, Detection2D, Frame
@@ -76,29 +75,6 @@ def _resolve_device(device: str) -> tuple[str, str]:
         raise ValueError(f"device desconocido: {device} (auto | cpu | coreml | mps)")
     import torch
     return ("coreml" if _has_coreml() else "cpu"), ("mps" if torch.backends.mps.is_available() else "cpu")
-
-
-def ort_session(path: str, provider: str = "coreml", threads: int = 0):
-    """Sesión de onnxruntime con el proveedor y los hilos pedidos.
-
-    CoreML en formato MLProgram con todas las unidades: es el que da los mismos puntos que la CPU (el formato
-    NeuralNetwork, en fp16, se desvía hasta 35-45 px en algunos modelos y no admite el YOLOX de rtmlib).
-    `threads` = intra_op_num_threads (0 = lo que decida onnxruntime); solo importa en CPU.
-    """
-    import onnxruntime as ort
-
-    so = ort.SessionOptions()
-    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    if threads:
-        so.intra_op_num_threads = int(threads)
-    if provider == "coreml":
-        providers = [("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}),
-                     "CPUExecutionProvider"]
-    elif provider == "cpu":
-        providers = ["CPUExecutionProvider"]
-    else:
-        raise ValueError(f"proveedor desconocido: {provider}")
-    return ort.InferenceSession(path, sess_options=so, providers=providers)
 
 
 def _rider_model(mode: str, backend: str, provider: str, threads: int, model: str) -> RTMPoseRider:
@@ -157,60 +133,32 @@ class GuidedHorse:
 
 
 class OnnxHorse:
-    """Modelo propio top-down de mapas de calor en ONNX (camino para el producto, sin SuperAnimal).
+    """Modelo propio top-down en ONNX (camino para el producto, sin SuperAnimal).
 
-    Ver el docstring del módulo para el formato. Decodificación: máximo del mapa de calor con el ajuste de
-    un cuarto de píxel hacia el vecino mayor (el habitual de los modelos top-down).
+    Recorte y decodificación en `roca.detectors.onnx_pose` (los mismos que DeepLabCut y que la evaluación del
+    modelo). Si el `.json` del modelo dice `solo_prototipo` o `revisar`, se avisa al cargarlo: el modo en vivo no
+    puede usar a escondidas un modelo que no se puede vender.
     """
     has_detector = False
 
     def __init__(self, path: str, provider: str = "coreml", threads: int = 0):
-        if not os.path.exists(path):
-            raise FileNotFoundError(f"No existe el modelo del caballo: {path}")
-        meta_p = Path(path).with_suffix(".json")
-        meta = json.loads(meta_p.read_text()) if meta_p.exists() else {}
-        self.names = list(meta.get("bodyparts", HORSE_KP))
-        self.mapping = meta.get("mapping") or {n: n for n in HORSE_KP if n in self.names}
-        self.mean = np.asarray(meta.get("mean", [0.485, 0.456, 0.406]), np.float32)
-        self.std = np.asarray(meta.get("std", [0.229, 0.224, 0.225]), np.float32)
-        self.session = ort_session(path, provider, threads)
-        shp = self.session.get_inputs()[0].shape
-        self.in_h, self.in_w = (int(shp[2]), int(shp[3])) if isinstance(shp[2], int) else (256, 256)
+        self.modelo = ModeloPoseOnnx(path, provider, threads)
+        self.names = self.modelo.nombres or list(HORSE_KP)
+        self.mapping = self.modelo.meta.get("mapping") or {n: n for n in HORSE_KP if n in self.names}
+        self.in_w, self.in_h = self.modelo.in_w, self.modelo.in_h
+        lic = self.modelo.licencia
+        self.licencia = lic
+        if lic.get("estado") != "comercial":
+            import warnings
+
+            warnings.warn(f"Modelo del caballo {Path(path).name}: licencia «{lic.get('estado')}». "
+                          + "; ".join(lic.get("motivos", [])[:3]), stacklevel=2)
 
     def full(self, crop_rgb, fallback_box):
         return self.pose(crop_rgb, fallback_box)
 
     def pose(self, crop_rgb: np.ndarray, box: tuple) -> np.ndarray | None:
-        import cv2
-
-        x, y, w, h = map(float, box)
-        # caja con la proporción de la entrada del modelo, centrada en la pedida
-        ar = self.in_w / self.in_h
-        if w / max(h, 1e-6) > ar:
-            h = w / ar
-        else:
-            w = h * ar
-        cx, cy = x + box[2] / 2, y + box[3] / 2
-        x0, y0 = cx - w / 2, cy - h / 2
-        sx, sy = self.in_w / w, self.in_h / h
-        M = np.array([[sx, 0, -x0 * sx], [0, sy, -y0 * sy]], np.float32)
-        inp = cv2.warpAffine(crop_rgb, M, (self.in_w, self.in_h), flags=cv2.INTER_LINEAR)
-        inp = ((inp.astype(np.float32) / 255.0 - self.mean) / self.std).transpose(2, 0, 1)[None]
-        hm = self.session.run(None, {self.session.get_inputs()[0].name: np.ascontiguousarray(inp)})[0][0]
-        J, hh, hw = hm.shape
-        flat = hm.reshape(J, -1)
-        idx = flat.argmax(1)
-        py, px = (idx // hw).astype(float), (idx % hw).astype(float)
-        conf = flat.max(1)
-        for j in range(J):
-            ix, iy = int(px[j]), int(py[j])
-            if 0 < ix < hw - 1:
-                px[j] += 0.25 * np.sign(hm[j, iy, ix + 1] - hm[j, iy, ix - 1])
-            if 0 < iy < hh - 1:
-                py[j] += 0.25 * np.sign(hm[j, iy + 1, ix] - hm[j, iy - 1, ix])
-        u = x0 + (px + 0.5) * (w / hw) - 0.5 * (w / self.in_w)
-        v = y0 + (py + 0.5) * (h / hh) - 0.5 * (h / self.in_h)
-        return np.stack([u, v, np.clip(conf, 0, 1)], 1)
+        return self.modelo.predecir(crop_rgb, box)
 
 
 def _horse_model(horse: str, torch_device: str, provider: str, threads: int):

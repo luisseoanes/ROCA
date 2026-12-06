@@ -1,0 +1,42 @@
+# Ronda 1: adaptación a la pista con jinete, partiendo del modelo de la ronda 0 (cabeza incluida: mismos 26
+# puntos). Mezcla PFERD (para no olvidar la anatomía bien medida con mocap) con los datos propios de la pista,
+# repetidos ×3 porque son pocos y son los que se parecen a lo que verá ROCA (REENTRENAMIENTO.md).
+#
+#   python training/entrenar_caballo.py todo --receta training/recetas/r1_pista.yaml --salida entrenos/r1_pista
+#
+# Antes:
+#   - el paquete de la ronda 0 en entrenos/r0_pferd/paquete/ (pon su nombre en paquete_inicio);
+#   - etiquetas manuales: scripts/label_tool.py export ... --horse data/etiquetado/labeled-data --caballo <nombre>
+#   - pseudo-etiquetas:  scripts/make_pseudolabels.py <sesion>/session.json --out data/pseudo/labeled-data
+#   Un caballo de la pista, entero, a la prueba (prueba_caballos): sin él, no se sabe cómo irá con caballos nuevos.
+#
+# LICENCIA: solo_prototipo (hereda la ronda 0). Ver la receta comercial_rtmpose_m.yaml para el camino al producto.
+nombre: r1_pista
+descripcion: Ronda 0 adaptada a la pista con jinete (PFERD + etiquetas manuales + pseudo-etiquetas)
+modelo:
+  arquitectura: hrnet_w32
+  inicio: roca
+  paquete_inicio: entrenos/r0_pferd/paquete/roca_modelo_r0_pferd_AAAAMMDD-HHMM.zip   # ← cambiar por el real
+datos:
+  fuentes:
+    - ruta: data/pferd_dlc/labeled-data
+    - ruta: data/etiquetado/labeled-data
+      repeticiones: 3
+    - ruta: data/pseudo/labeled-data
+      repeticiones: 2
+  division:
+    prueba_caballos: [ID_1]       # ← añadir aquí un caballo de la pista
+    validacion: 0.15
+    grupo: auto
+    bloque_s: 20
+entrenamiento:
+  epocas: 25                      # parte de un modelo ya ajustado: bastan ~20-30 épocas
+  lote: 8
+  lr: 5.0e-5                      # la mitad: no se trata de aprender de cero, sino de adaptarse sin olvidar
+  hitos: [0.7, 0.9]
+  evaluar_cada: 5
+  guardar_cada: 5
+  detector: {epocas: 5, lote: 4, lr: 5.0e-5}
+evaluacion:
+  aceptacion:
+    no_peor_que_base: true

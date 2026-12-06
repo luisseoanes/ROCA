@@ -1,0 +1,54 @@
+# Ronda 0: ajuste fino de SuperAnimal-Quadruped con PFERD, para que el detector use la definición anatómica de
+# ROCA (26 puntos, con menudillos) en vez de la de SuperAnimal. Con SuperAnimal sin ajustar, el error 3D en PFERD
+# era de 23 cm, sobre todo por sesgo de definición en cruz, dorso y caderas (ENTRENAMIENTO_PC.md, "Qué esperar").
+#
+#   python training/entrenar_caballo.py todo --receta training/recetas/r0_pferd.yaml --salida entrenos/r0_pferd
+#
+# Datos: training/pferd_to_dlc.py convert --subjects ID_1,ID_3,ID_5 (ver ENTRENAMIENTO_PC.md, paso 2).
+#   - ID_3 e ID_5: entrenamiento y validación (por tomas: ninguna toma se reparte entre las dos);
+#   - ID_1: prueba. Caballo entero que el modelo no ve nunca; es la cifra que vale.
+#
+# LICENCIA: solo_prototipo (pesos de SuperAnimal y datos de PFERD, los dos no comerciales). Sirve para el
+# prototipo, para medir y como punto de partida de la ronda 1, no para vender.
+nombre: r0_pferd
+descripcion: SuperAnimal-Quadruped ajustado con PFERD (ID_3 e ID_5); prueba en ID_1
+modelo:
+  arquitectura: hrnet_w32
+  inicio: superanimal_quadruped
+  detector: fasterrcnn_mobilenet_v3_large_fpn
+  entrada: [256, 256]
+datos:
+  fuentes:
+    - ruta: data/pferd_dlc/labeled-data
+  min_puntos: 8
+  division:
+    prueba_caballos: [ID_1]
+    validacion: 0.15
+    grupo: toma
+entrenamiento:
+  # 60 épocas sobre ~5000 imágenes: el error de validación de DeepLabCut deja de bajar hacia la 40-50 en ajustes
+  # finos de este tamaño; el mejor snapshot lo elige la validación, así que pasarse no empeora el modelo final.
+  epocas: 60
+  lote: 8            # GTX 1660 Ti (6 GB): 8 cabe justo; con «CUDA out of memory», 6. RTX con 12 GB: 16
+  lr: 1.0e-4
+  hitos: [0.75, 0.9]
+  trabajadores: 4
+  evaluar_cada: 5
+  guardar_cada: 5
+  detector: {epocas: 8, lote: 4, lr: 1.0e-4}
+aumentos:
+  volteo: 0.5
+  rotacion_deg: 20
+  escala: [0.75, 1.25]
+  caja_desplazamiento: 0.15
+  caja_escala: [0.8, 1.25]
+  prob_caja: 0.6
+  # PFERD es un caballo de la mano, sin jinete: las oclusiones enseñan a no inventar el costado tapado.
+  oclusion: true
+  desenfoque_movimiento: true
+  ruido: 12.75
+evaluacion:
+  conf_minima: 0.4
+  aceptacion:
+    no_peor_que_base: true      # en los puntos que SuperAnimal también da, no puede ser peor que él
+    pck_0.1_min: 0.85

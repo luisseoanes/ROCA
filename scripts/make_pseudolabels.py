@@ -96,6 +96,10 @@ def export_rider(labels: list[dict], cfg: dict, picks: np.ndarray, out: Path, se
     return len(items)
 
 
+# Detectores del caballo cuyos pesos son no comerciales (roca/detectors/): sus pseudo-etiquetas también lo son.
+DETECTORES_NO_COMERCIALES = ("superanimal", "rider_guided", "guided")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("session", help="session.json (las detecciones se toman de la caché si existen)")
@@ -114,6 +118,10 @@ def main():
     ap.add_argument("--only", help="exportar sólo estos puntos (separados por comas; el resto queda sin etiqueta). "
                                    "'fiables' = los que SuperAnimal define como ROCA (nariz, ojo, nuca, base de la cola, "
                                    "rodillas, corvejones y cascos)")
+    ap.add_argument("--caballo", default=None, help="nombre del caballo (por defecto, el de la sesión)")
+    ap.add_argument("--licencia", default=None, choices=("propia", "cc-by", "revisar", "no_comercial"),
+                    help="por defecto: no_comercial si el detector de la sesión es SuperAnimal; si no, revisar")
+    ap.add_argument("--fuente", default=None, help="nombre de la fuente en fuente.json")
     a = ap.parse_args()
 
     cfg = load_session(a.session)
@@ -177,7 +185,19 @@ def main():
     for c, lb in enumerate(labels):
         folder = out / f"{session_name}_{lb['name']}_pseudo"
         total += export_video_labels(cfg["cameras"][c]["video"], lb["frames"][picks], lb["kp"][picks], folder, names, a.scorer)
-    print(f"-> {out}: {total} imágenes etiquetadas. Siguiente paso: training/train_horse.py --labeled ... {out}")
+    tipo_det = str(cfg.get("detectors", {}).get("horse", {}).get("type", "superanimal"))
+    licencia = a.licencia or ("no_comercial" if tipo_det in DETECTORES_NO_COMERCIALES else "revisar")
+    from roca.entrenamiento.datos import escribir_manifiesto
+
+    # Las pseudo-etiquetas salen de un detector: heredan su licencia. Las de SuperAnimal son no comerciales
+    # (HOJA_DE_RUTA §1.5): un modelo entrenado con ellas es solo_prototipo aunque las imágenes sean propias.
+    escribir_manifiesto(out, a.fuente or f"pseudo_{session_name}", licencia, "pseudo",
+                        {f"{session_name}_{lb['name']}_pseudo": {"caballo": a.caballo or session_name,
+                                                                 "toma": session_name, "camara": lb["name"]}
+                         for lb in labels},
+                        fps=float(cfg.get("fps", 30.0)), detector=tipo_det,
+                        origen=f"pseudo-etiquetas multivista de {session_name} con el detector «{tipo_det}»")
+    print(f"-> {out}: {total} imágenes etiquetadas (licencia {licencia}). Siguiente paso: training/entrenar_caballo.py")
 
 
 if __name__ == "__main__":

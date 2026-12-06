@@ -14,8 +14,9 @@ etiquetas sin que nadie haga clic. Con esto bastan **150–200 frames etiquetado
 | 2. Pseudo-etiquetas | Puntos con 3+ cámaras de acuerdo, proyectados a todas | ninguno | Miles de imágenes más, sobre todo de los casos en que una cámara fallaba |
 | 3. Repetir 1–2 | Con el modelo nuevo, sobre sesiones nuevas | ~0,5 días por sesión | Hasta que el error deje de bajar |
 
-Cada ronda parte del modelo anterior (`--init-snapshot`). No vuelve a empezar desde SuperAnimal, así que
-bastan ~20 épocas en lugar de 60.
+Cada ronda es una receta de `training/recetas/` y parte del modelo anterior (`inicio: roca` con
+`paquete_inicio: <.zip de la ronda anterior>`). Así no vuelve a empezar desde SuperAnimal y bastan ~25 épocas en
+lugar de 60. Cómo se entrena, evalúa y lleva al Mac cada ronda: [ENTRENAMIENTO_PC.md](ENTRENAMIENTO_PC.md).
 
 ## Paso a paso
 
@@ -29,18 +30,31 @@ python scripts/select_frames.py sesion/session.json --n 40 --out sesion/seleccio
 # 2. Etiquetar en el navegador. Viene prellenado con el detector: sólo se corrige lo que esté mal
 python scripts/label_tool.py prepare sesion/session.json --selection sesion/seleccion.json --out etiquetado/s1
 python scripts/label_tool.py serve etiquetado/s1          # http://127.0.0.1:8765
-python scripts/label_tool.py export etiquetado/s1 --horse data/etiquetado/labeled-data --rider data/etiquetado/rider
+#    --caballo: nombre del caballo (la división reserva caballos enteros para la prueba)
+#    --licencia: propia (por defecto), cc-by, revisar o no_comercial. Queda en fuente.json y viaja con el modelo
+python scripts/label_tool.py export etiquetado/s1 --horse data/etiquetado/labeled-data --rider data/etiquetado/rider \
+    --caballo Lucero
 
-# 3. Pseudo-etiquetas del resto de la sesión
-python scripts/make_pseudolabels.py sesion/session.json --out data/pseudo/labeled-data
+# 3. Pseudo-etiquetas del resto de la sesión. Su licencia se hereda del detector que las produjo: con
+#    SuperAnimal o «guided» son no_comerciales (solo prototipo), aunque las imágenes sean propias
+python scripts/make_pseudolabels.py sesion/session.json --out data/pseudo/labeled-data --caballo Lucero
 
-# 4. Reentrenar desde el modelo anterior, con PFERD incluido para que no olvide lo aprendido
-python training/train_horse.py --project-dir modelos_r1 --device cuda \
-    --labeled data/pferd_dlc/labeled-data data/etiquetado/labeled-data data/pseudo/labeled-data \
-    --init-snapshot modelos/<proyecto>/dlc-models-pytorch/.../snapshot-best-060.pt \
-    --init-detector modelos/<proyecto>/dlc-models-pytorch/.../snapshot-detector-best-005.pt \
-    --epochs 20 --detector-epochs 3
+# 4. Reentrenar desde el modelo anterior, con PFERD incluido para que no olvide lo aprendido. En el PC:
+#    en training/recetas/r1_pista.yaml, paquete_inicio = .zip de la ronda 0 y un caballo de la pista a la prueba
+python training/entrenar_caballo.py todo --receta training/recetas/r1_pista.yaml --salida entrenos/r1_pista
+
+# 5. En el Mac
+roca modelo-instalar roca_modelo_r1_pista_<fecha>.zip --activar
 ```
+
+Las carpetas de etiquetas llevan un `fuente.json` con:
+- la licencia;
+- el tipo (manual, pseudo o mocap);
+- el caballo, la toma y la cámara de cada carpeta.
+
+Una carpeta sin `fuente.json` se trata como `no_comercial`. Así, nada sin licencia declarada acaba por error en un
+modelo comercial. La receta puede declararlo en la fuente (`licencia:`, `caballo:`); si contradice al manifiesto,
+la orden se para.
 
 ### Herramienta de etiquetado
 

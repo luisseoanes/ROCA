@@ -1,0 +1,24 @@
+# Prueba de humo en el PC de entrenamiento: la cadena entera (datos → proyecto → 2 épocas → ONNX → evaluación →
+# paquete) en ~10-15 min. Lánzala ANTES de la receta larga: si algo falla (CUDA, memoria, rutas, versiones), falla
+# aquí y no a las 4 horas.
+#
+#   python training/entrenar_caballo.py todo --receta training/recetas/humo.yaml --salida entrenos/humo
+#
+# El modelo que sale no sirve para nada (2 épocas): solo comprueba que todo funciona.
+nombre: humo
+descripcion: Prueba de humo de la cadena de entrenamiento (no es un modelo útil)
+modelo:
+  arquitectura: hrnet_w32
+  inicio: superanimal_quadruped
+datos:
+  fuentes:
+    - ruta: data/pferd_dlc/labeled-data
+  division:
+    prueba_caballos: [ID_1]
+    validacion: 0.15
+entrenamiento:
+  epocas: 2
+  lote: 4
+  evaluar_cada: 1
+  guardar_cada: 1
+  detector: {epocas: 1, lote: 2}

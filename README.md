@@ -113,9 +113,10 @@ con 10 cámaras calibradas y sincronizadas y mocap de 132 marcadores. ROCA lo us
 python scripts/download_pferd.py --demo                   # ID_1, caballo de test (~7 GB)
 python scripts/download_pferd.py --subjects ID_3 ID_5     # entrenamiento (~56 GB)
 python training/pferd_to_dlc.py inspect --dataset data/PFERD/dataset
-python training/pferd_to_dlc.py convert --dataset data/PFERD/dataset --subjects ID_3,ID_5 --every 40 \
-    --out data/pferd_dlc/labeled-data                       # ID_1 queda fuera: caballo de test
-python training/train_horse.py --project-dir modelos --labeled data/pferd_dlc/labeled-data --device cuda   # o mps
+python training/pferd_to_dlc.py convert --dataset data/PFERD/dataset --subjects ID_1,ID_3,ID_5 --every 40 \
+    --out data/pferd_dlc/labeled-data                       # la receta reserva ID_1 entero para la prueba
+roca entrenar todo --receta training/recetas/r0_pferd.yaml --salida entrenos/r0_pferd --dispositivo cuda
+roca modelo-instalar entrenos/r0_pferd/paquete/roca_modelo_r0_pferd_<fecha>.zip --activar   # en el Mac
 
 # Validación sobre el caballo no visto (ID_1), tramo al trote, 6 cámaras
 python scripts/validate_pferd.py --source gt --noise-px 3 --dropout 0.1          # calibración + triangulación
@@ -139,7 +140,16 @@ Resultados actuales (caballo de test ID_1, 10 s al trote, 6 cámaras):
 | Simulado 3 px / 8 px | 2,2 / 6,7 cm | En PFERD 1 px ≈ 0,9 cm (1080p, cámaras a ~15 m) |
 | SuperAnimal sin ajustar | 23 cm | Nariz, nuca, rodillas, corvejones y cascos 6–10 cm; cruz, dorso, grupa, hombros y caderas 37–57 cm por **sesgo de definición** (su "neck_base" no es la cruz; su "thai" es el muslo, no la cadera). Lo corrige el ajuste con PFERD |
 
-Guía paso a paso para entrenar en un PC con GPU NVIDIA (Windows), con tiempos: [docs/tecnico/ENTRENAMIENTO_PC.md](docs/tecnico/ENTRENAMIENTO_PC.md).
+`roca entrenar` sigue una receta versionada (`training/recetas/`). Una sola orden, que se reanuda si se corta,
+hace todo esto:
+- revisa las etiquetas y divide sin fugas (caballos enteros a la prueba, tomas enteras a la validación);
+- prepara el proyecto DeepLabCut con aumentos y simetrías y entrena;
+- exporta a ONNX, comprobado frente a PyTorch;
+- evalúa ese ONNX en el caballo no visto frente a SuperAnimal;
+- empaqueta el resultado con huellas sha256 y el linaje de licencias.
+
+El código está en `roca/entrenamiento/`. Guía paso a paso para el PC con GPU NVIDIA (Windows), con tiempos:
+[docs/tecnico/ENTRENAMIENTO_PC.md](docs/tecnico/ENTRENAMIENTO_PC.md).
 
 Licencia de los datos de PFERD: sólo investigación no comercial y sin redistribución (los datos y los
 modelos entrenados con ellos se quedan en `data/` y `modelos/`, ignorados por git). Para un producto
@@ -165,10 +175,10 @@ solas. Guía completa con el porqué y los papers: [docs/tecnico/REENTRENAMIENTO
 python scripts/select_frames.py sesion/session.json --n 40 --out sesion/seleccion.json      # qué etiquetar
 python scripts/label_tool.py prepare sesion/session.json --selection sesion/seleccion.json --out etiquetado/s1
 python scripts/label_tool.py serve etiquetado/s1        # navegador: 2 clics por punto, se proyecta a las 6 cámaras
-python scripts/label_tool.py export etiquetado/s1 --horse data/etiquetado/labeled-data --rider data/etiquetado/rider
+python scripts/label_tool.py export etiquetado/s1 --horse data/etiquetado/labeled-data --rider data/etiquetado/rider \
+    --caballo Lucero                                         # licencia «propia» por defecto (queda en fuente.json)
 python scripts/make_pseudolabels.py sesion/session.json --out data/pseudo/labeled-data    # etiquetas sin clics
-python training/train_horse.py --project-dir modelos_r2 --labeled data/pferd_dlc/labeled-data \
-    data/etiquetado/labeled-data data/pseudo/labeled-data --init-snapshot modelos/.../snapshot-best.pt --epochs 20
+roca entrenar todo --receta training/recetas/r1_pista.yaml --salida entrenos/r1_pista     # desde la ronda 0
 ```
 
 Para calibrar la nota: pestaña **Comparar con juez** del informe (notas del juez por ejercicio, acuerdo con
@@ -202,7 +212,7 @@ roca/
   data/        PFERD, etiquetado, multivista y generador sintético
   cli.py       orden `roca`
 scripts/       herramientas (todas accesibles con `roca <subcomando>`); scripts/fabrica/: utilidades de la fábrica
-training/      entrenamiento del detector del caballo
+training/      ajuste fino del detector del caballo (entrenar_caballo.py y recetas/)
 tests/         suite (tests/live/: aceptación del modo en vivo)
 web/           informe web y herramienta de etiquetado
 docs/          producto/ · tecnico/ · campo/ · fabrica/ · reglas/ (índice en docs/README.md)
@@ -235,7 +245,10 @@ el código nuevo usa las nuevas (`roca.core.triangulation`, `roca.offline.sessio
 | `roca/detectors/` | RTMW / RTMPose (jinete), DeepLabCut SuperAnimal / modelo propio (caballo), traducción de esqueletos |
 | `roca/offline/session.py` | Pipeline con vídeo real: `session.json` → detecciones (con caché) → 3D → nota |
 | `roca/data/pferd.py` | Lectura de PFERD (cámaras, keypoints, mocap), mapeo a ROCA, sesiones y detector de referencia |
-| `training/` | Conversión PFERD → DeepLabCut, mapeo de marcadores y entrenamiento del detector del caballo |
+| `roca/entrenamiento/` | Ajuste fino: recetas, linaje de licencias, revisión y división de etiquetas, proyecto DeepLabCut, exportación ONNX comprobada, evaluación frente a SuperAnimal y paquete con huellas |
+| `roca/detectors/onnx_pose.py` | Inferencia del modelo del caballo en ONNX (recorte y decodificación idénticos a DeepLabCut), común al vivo, la evaluación y la instalación |
+| `training/` | `entrenar_caballo.py` (la orden del PC con GPU), recetas, conversión PFERD → DeepLabCut y mapeo de marcadores |
+| `scripts/instalar_modelo.py` | Instala en el Mac el paquete entrenado: huellas, paridad CPU/CoreML, velocidad y activación para el vivo |
 | `scripts/validate_pferd.py` | Validación del pipeline de vídeo real contra el mocap de PFERD |
 | `scripts/download_pferd.py`, `scripts/pferd_report.py`, `scripts/pferd_overlay.py` | Descarga de PFERD (reanudable, con MD5), resumen de validaciones y visor para la web, vídeo con el esqueleto |
 | `scripts/select_frames.py`, `scripts/label_tool.py`, `scripts/make_pseudolabels.py` | Reentrenamiento eficiente: qué etiquetar, etiquetado multivista en el navegador, pseudo-etiquetas |

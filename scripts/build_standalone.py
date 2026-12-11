@@ -1,6 +1,7 @@
 """Genera un único HTML autónomo para enviar (dist/ROCA.html).
 
-Incrusta en index.html: styles.css, app.js, los datos (data/report.js, data/motion.js y, si existe, data/pferd.js)
+Incrusta en index.html: styles.css, app.js, demo.js, los datos (data/report.js, data/motion.js, si existen
+data/pferd.js y la pista real de data/pista_local.js con sus vídeos)
 y Three.js (copia local en web/vendor/, r147, licencia MIT). El resultado se abre con doble clic, sin
 servidor y sin conexión a internet, y se genera también sin internet.
 
@@ -57,12 +58,34 @@ def local_with_videos(local: Path, width: int) -> str:
     return prefix + json.dumps(data, separators=(",", ":")) + ";"
 
 
+def pista_con_videos(local: Path) -> str:
+    """pista_local.js (scripts/demo_pista.py) con sus vídeos incrustados en base64. Ya vienen recomprimidos para la
+    web (~10 MB los cuatro), así que no se vuelven a comprimir."""
+    import base64
+    import json
+
+    code = local.read_text(encoding="utf-8")
+    prefix = "window.ROCA_PISTA = "
+    data = json.loads(code[len(prefix):].rstrip().rstrip(";"))
+    total = 0
+    for c in data.get("camaras", []):
+        for k in ("video", "video_sigue"):
+            src = WEB / c[k]
+            if src.exists():
+                raw = src.read_bytes()
+                total += len(raw)
+                c[k] = "data:video/mp4;base64," + base64.b64encode(raw).decode()
+    print(f"Pista real: vídeos incrustados ({total / 1e6:.1f} MB)")
+    return prefix + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";"
+
+
 def main():
     import argparse
 
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--incluir-local", action="store_true",
                     help="incluye el visor 3D y los vídeos de PFERD (datos derivados: sólo uso interno, no redistribuir)")
+    ap.add_argument("--sin-pista", action="store_true", help="sin la grabación real de la pista (vídeo de personas)")
     ap.add_argument("--video-ancho", type=int, default=720, help="ancho de los vídeos incrustados (px)")
     a = ap.parse_args()
     out = OUT.with_name("ROCA_completo.html") if a.incluir_local else OUT
@@ -74,11 +97,17 @@ def main():
     else:
         html = html.replace(local_tag, "")
 
+    # pista real (grabación propia, vídeo de personas reales): va en el archivo único, que se envía a mano; no se
+    # sube a git (ver .gitignore)
+    pista_tag = '<script src="data/pista_local.js"></script>'
+    pista = WEB / "data" / "pista_local.js"
+    html = html.replace(pista_tag, js_tag(pista_con_videos(pista)) if pista.exists() and not a.sin_pista else "")
+
     css = (WEB / "styles.css").read_text(encoding="utf-8")
     html = html.replace('<link rel="stylesheet" href="styles.css">', "<style>\n" + css + "\n</style>")
 
     for name in ("data/report.js", "data/motion.js", "data/pferd.js",
-                 "vendor/three.min.js", "vendor/OrbitControls.js", "app.js"):
+                 "vendor/three.min.js", "vendor/OrbitControls.js", "app.js", "demo.js"):
         tag = f'<script src="{name}"></script>'
         assert tag in html, f"no se encontró {tag} en index.html"
         if not (WEB / name).exists():  # data/pferd.js es opcional (validación con PFERD)

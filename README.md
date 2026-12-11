@@ -47,8 +47,33 @@ python -m pytest -q                  # tests
 Para enviar la demo en **un solo archivo** (incluye estilos, código, datos y Three.js; funciona sin conexión):
 
 ```bash
-python scripts/build_standalone.py   # genera dist/ROCA.html (~4 MB)
+python scripts/build_standalone.py   # genera dist/ROCA.html (~14 MB con la pista real)
 ```
+
+### Demo completa
+
+`dist/ROCA.html` tiene cinco secciones:
+
+| Sección | Qué muestra |
+|---|---|
+| Informe de la prueba | Recorrido sintético de seniors iniciados, con nota, mejoras, análisis y la línea de tiempo con los avisos que da el modo en vivo |
+| Pista real | Vídeo real de los dos móviles del 12-11 con el 3D reproyectado encima y la misma escena en la pista 3D, sincronizados |
+| En vivo | Velocidad y latencia del modo en vivo con ese vídeo, y los avisos con errores conocidos, que se pueden escuchar |
+| Validación con mocap | PFERD |
+| Cómo funciona | Cada paso con su cifra medida y la cadena de ajuste fino |
+
+Para regenerarla (con `.venv-dlc`, que trae ffmpeg):
+
+```bash
+python scripts/run_poc.py                    # informe + avisos del modo en vivo sobre el recorrido
+python scripts/run_live.py sesiones/pista_2026-11-12/session.json --replay --desde 90.3 --durante 30 \
+    --voz none --sin-3d --salida sesiones/pista_2026-11-12/live_demo
+python scripts/demo_pista.py                 # 3D, reproyección y vídeos del tramo (T = 90,3–120,3 s)
+python scripts/build_standalone.py           # dist/ROCA.html
+```
+
+La pista real (`web/data/pista_local.js` y `web/data/pista_video/`) es vídeo de personas reales. Se queda fuera de
+git y solo viaja dentro de `dist/`.
 
 Opciones: `--profile ideal` (ejecución de referencia, todo 9), `--cams 4..8`, `--seed N`.
 

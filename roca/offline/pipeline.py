@@ -106,8 +106,9 @@ def run_poc(profile: dict, seed: int = 7, n_cams: int = 6, fps: float = 50.0, ve
     # Validación frente a la verdad (sólo posible en el PoC)
     an_gt = analyze(gt["horse"], gt["rider"], fps, categoria=categoria)
     valid = _validation(gt, an, an_gt, err, rec, fps)
-    return {"gt": gt, "X": X, "rec": rec, "uv_vis": vis, "rig": est_rig, "true_rig": true_rig, "calib": calib,
-            "analysis": an, "score": sc, "opportunities": opp, "validation": valid, "fps": fps}
+    # uv: las detecciones 2D simuladas, para pasar el mismo recorrido por el modo en vivo (scripts/run_poc.py)
+    return {"gt": gt, "X": X, "rec": rec, "uv": uv, "uv_vis": vis, "rig": est_rig, "true_rig": true_rig,
+            "calib": calib, "analysis": an, "score": sc, "opportunities": opp, "validation": valid, "fps": fps}
 
 
 def _validation(gt, an, an_gt, err, rec, fps) -> dict:

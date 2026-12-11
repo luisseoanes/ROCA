@@ -21,6 +21,11 @@ dist/
 # Visor y vídeos con datos derivados de PFERD (uso interno)
 web/data/pferd_video/
 web/data/pferd_local.js
+# Pista real (scripts/demo_pista.py): vídeo de personas reales, solo en local y dentro de dist/
+web/data/pista_video/
+web/data/pista_local.js
+# Salidas del modo en vivo sobre las sesiones (scripts/run_live.py --salida sesiones/<sesión>/live_*)
+/sesiones/*/live_*/
 # Proyectos de etiquetado (imágenes de pista y etiquetas)
 /etiquetado/
 

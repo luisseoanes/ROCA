@@ -41,6 +41,7 @@ COMANDOS: dict[str, tuple[str, str]] = {
     # documentos
     "documento": ("scripts/build_doc.py", "Genera la propuesta técnica (HTML/PDF)"),
     "html-unico": ("scripts/build_standalone.py", "Informe en un solo HTML para enviar"),
+    "demo-pista": ("scripts/demo_pista.py", "Pista real de la demo: 3D sobre el vídeo de una sesión grabada"),
     "capturas": ("scripts/capturas_web.py", "Capturas del informe web"),
     # fábrica de agentes
     "estado": ("scripts/fabrica/estado.py", "Estado de la fábrica: tests de aceptación por módulo"),
